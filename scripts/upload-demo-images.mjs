@@ -16,7 +16,8 @@ if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
 }
 
 const BUCKET = 'product-images';
-const DIR = path.join(import.meta.dirname, '..', 'supabase', 'seed-images');
+// Mesmas fotos usadas pelo site (src/assets/products).
+const DIR = path.join(import.meta.dirname, '..', 'src', 'assets', 'products');
 const storage = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
   auth: { persistSession: false },
 }).storage.from(BUCKET);
