@@ -1,9 +1,17 @@
-# Insanity Store — prévia do e-commerce
+# Insanity Store — e-commerce
 
-Prévia comercial de loja virtual para a Insanity Store (@insanitystorebr): doces, snacks e bebidas importadas.
-Produtos, preços, estoques e pedidos são **dados de demonstração**.
+Loja online da Insanity Store (@insanitystorebr): doces, snacks e bebidas importadas,
+com lojas físicas em Canela e Igrejinha (RS).
 
-## Rodar
+O projeto está saindo da prévia aprovada (dados no navegador) para o sistema real
+(Supabase + Mercado Pago), em etapas. Plano e situação de cada etapa: [docs/etapas.md](docs/etapas.md).
+
+> **Situação atual:** o site ainda é a prévia. Produtos, preços, estoques e pedidos são
+> **dados de demonstração** guardados no navegador, e o login do painel é de demonstração.
+> Não use como loja real. O banco de dados (Etapa 1) está pronto e testado, mas o site
+> ainda não está ligado a ele (Etapa 2).
+
+## Rodar o site
 
 ```bash
 npm install
@@ -12,11 +20,7 @@ npm run build          # gera dist/ (hospedagem estática: Vercel, Netlify, etc.
 npm run build:single   # gera dist-single/index.html (arquivo único para compartilhar a prévia)
 ```
 
-Painel administrativo: `#/admin` — acesso de demonstração `admin` / `demo123`.
-
-## Stack
-
-React 18 · React Router (HashRouter) · Lucide React · CSS puro · localStorage · fontes self-hosted (@fontsource)
+Painel administrativo da prévia: `#/admin` (acesso de demonstração, removido na Etapa 3).
 
 ## Estrutura
 
@@ -32,17 +36,58 @@ src/
   pages/       Home, Catálogo, Produto, Países, Favoritos, Carrinho, Checkout (6 etapas), Login, Institucionais
   services/    storage.js, repository.js (ponto de troca para Supabase), paymentService.js (Mercado Pago)
   styles/      fonts.css, global.css, admin.css
+supabase/
+  migrations/  Esquema do banco, regras de acesso (RLS), segurança e bucket de fotos
+  seed.sql     Estrutura da loja + dados de demonstração (is_demo = true)
+  scripts/     remove-demo.sql: apaga os dados de demonstração antes de abrir ao público
+tests/db/      Testes do banco (regras de dados, permissões e gatilhos)
+scripts/       Envio das fotos de demonstração para o Supabase Storage
+docs/          Etapas, decisões e auditoria de segurança
 ```
 
-## Próximos passos para produção
+## Stack
 
-1. **Supabase**: trocar a implementação de `services/repository.js` (tabelas sugeridas: products, categories,
-   countries, orders, order_items, settings) e enviar fotos para o Supabase Storage.
-2. **Autenticação**: substituir o login de demonstração (`context/AuthContext.jsx`) por Supabase Auth com papéis e RLS.
-3. **Pagamento**: implementar `services/paymentService.js` com Mercado Pago Checkout Pro via back-end
-   (Edge Function) e webhook para atualizar o status para “Pagamento aprovado”.
-4. **Frete**: cálculo por CEP (Correios / Melhor Envio) no lugar das opções demonstrativas.
-5. **Bebidas alcoólicas**: confirmar com a loja se vende online e os requisitos legais aplicáveis.
-   Já existe: confirmação de idade ao adicionar, data de nascimento obrigatória no checkout e opção no painel
-   para ocultar produtos +18.
-6. **Conteúdo real**: WhatsApp, e-mail, políticas, termos e informações de entrega (o site não inventa esses dados).
+React 18 · React Router · Lucide React · CSS puro · fontes self-hosted (@fontsource) ·
+Supabase (Postgres, Auth, Storage, RLS, Edge Functions) · Mercado Pago Checkout Pro (Etapa 5)
+
+## Testes do banco
+
+Precisa de PostgreSQL 16+ instalado (só os binários; o script cria um banco temporário).
+Linux ou macOS; no Windows, use o WSL.
+
+```bash
+npm install
+npm run test:db
+```
+
+## Colocar o banco no Supabase
+
+1. Crie o projeto no [painel do Supabase](https://supabase.com/dashboard) (região São Paulo).
+2. Ligue este repositório ao projeto e aplique as migrations, o seed e as regras de login:
+   ```bash
+   npx supabase login
+   npx supabase link --project-ref SEU_PROJECT_REF
+   npx supabase db push --include-seed
+   npx supabase config push   # regras de login: senha, confirmação de e-mail, MFA
+   ```
+3. Envie as fotos de demonstração: copie `.env.example` para `.env`, preencha e rode
+   `npm run seed:images`.
+4. Crie o primeiro admin: cadastre-se pelo painel (Authentication → Users → Add user) e,
+   no SQL Editor, rode:
+   ```sql
+   insert into public.user_roles (user_id, role)
+   select id, 'admin' from auth.users where email = 'EMAIL_DO_ADMIN';
+   ```
+   O papel admin só vale com verificação em duas etapas (aplicativo autenticador): sem ela,
+   a conta funciona como cliente comum. O cadastro do autenticador entra no painel (Etapa 3).
+
+## Segredos
+
+Nenhuma chave vai para o código. Use `.env` (ignorado pelo Git) no seu computador e as
+variáveis de ambiente da Vercel e do Supabase em produção. A chave `service_role`
+ignora todas as regras de acesso: nunca a coloque no front-end.
+
+## Conteúdo que depende da loja
+
+WhatsApp, e-mail, políticas, termos, informações de entrega, CNPJ e o catálogo real
+(o site não inventa esses dados). Lista completa em [docs/etapas.md](docs/etapas.md).
