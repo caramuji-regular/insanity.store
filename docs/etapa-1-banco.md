@@ -35,6 +35,8 @@
 | Pedidos, itens, histórico | — | **só lê** os próprios | tudo |
 | Fotos no Storage | baixa pela URL pública | igual | envia, troca, apaga |
 
+Admin = papel `admin` **e** sessão com verificação em duas etapas (MFA).
+
 Ninguém além do servidor cria pedido: a Edge Function `create-order` (Etapa 4) recalcula
 preços. Quem compra sem conta acompanha o pedido por `get_order_by_token(código, token)`.
 
@@ -55,6 +57,6 @@ preços. Quem compra sem conta acompanha o pedido por `get_order_by_token(códig
 
 ## Testes
 
-`npm run test:db` — 78 verificações: dados do seed, regras de dados, permissões de visitante,
+`npm run test:db` — 96 verificações (inclui os testes da [auditoria de segurança](seguranca.md)): dados do seed, regras de dados, permissões de visitante,
 cliente e admin, histórico de status, vendidos, acompanhamento sem conta, Storage e exclusão
 de conta.

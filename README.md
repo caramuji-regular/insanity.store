@@ -15,7 +15,7 @@ Plano completo e situação de cada etapa: [docs/etapas.md](docs/etapas.md).
 | `supabase/seed-images/` | Fotos de demonstração extraídas da prévia |
 | `supabase/scripts/remove-demo.sql` | Apaga os dados de demonstração antes de abrir ao público |
 | `tests/db/` | Testes do banco (regras de dados, permissões e gatilhos) |
-| `docs/` | Decisões e detalhes de cada etapa |
+| `docs/` | Decisões de cada etapa e [auditoria de segurança](docs/seguranca.md) |
 
 O site (React + Vite) entra na Etapa 2, a partir do código-fonte da prévia.
 
@@ -36,6 +36,7 @@ npm run test:db
    npx supabase login
    npx supabase link --project-ref SEU_PROJECT_REF
    npx supabase db push --include-seed
+   npx supabase config push   # regras de login: senha, confirmação de e-mail, MFA
    ```
 3. Envie as fotos de demonstração: copie `.env.example` para `.env`, preencha e rode
    `npm run seed:images`.
@@ -45,6 +46,8 @@ npm run test:db
    insert into public.user_roles (user_id, role)
    select id, 'admin' from auth.users where email = 'EMAIL_DO_ADMIN';
    ```
+   O papel admin só vale com verificação em duas etapas (aplicativo autenticador): sem ela,
+   a conta funciona como cliente comum. O cadastro do autenticador entra no painel (Etapa 3).
 
 ## Segredos
 
