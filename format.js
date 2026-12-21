@@ -1,0 +1,25 @@
+export const brl = (v) =>
+  (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+export const finalPrice = (p) => (p.promoPrice && p.promoPrice < p.price ? p.promoPrice : p.price);
+export const hasPromo = (p) => !!(p.promoPrice && p.promoPrice < p.price);
+export const discountPct = (p) => (hasPromo(p) ? Math.round((1 - p.promoPrice / p.price) * 100) : 0);
+
+export const fmtDate = (iso) =>
+  new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' });
+
+export const slug = (s) =>
+  s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+
+export const ORDER_STATUS = [
+  { id: 'aguardando', name: 'Aguardando pagamento', tone: 'orange' },
+  { id: 'aprovado', name: 'Pagamento aprovado', tone: 'blue' },
+  { id: 'preparacao', name: 'Em preparação', tone: 'purple' },
+  { id: 'enviado', name: 'Enviado', tone: 'cyan' },
+  { id: 'entregue', name: 'Entregue', tone: 'green' },
+  { id: 'cancelado', name: 'Cancelado', tone: 'red' },
+];
+export const statusOf = (id) => ORDER_STATUS.find((s) => s.id === id) || ORDER_STATUS[0];
+
+export const orderTotal = (o) =>
+  o.items.reduce((s, i) => s + i.price * i.qty, 0) + (o.shipping?.price || 0);

@@ -1,0 +1,166 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Search, Heart, ShoppingBag, User, Menu, X, ArrowRight } from 'lucide-react';
+import Logo from './Logo';
+import ProductImage from './ProductImage';
+import { useCart } from '../context/CartContext';
+import { useFavorites } from '../context/FavoritesContext';
+import { useAuth } from '../context/AuthContext';
+import { useStore } from '../context/StoreContext';
+import { brl, finalPrice } from '../utils/format';
+
+export const NAV = [
+  { to: '/', label: 'Início', end: true },
+  { to: '/produtos', label: 'Todos os produtos', match: (s) => !s },
+  { to: '/paises', label: 'Países' },
+  { to: '/produtos?grupo=doces', label: 'Doces', match: (s) => s.includes('grupo=doces') },
+  { to: '/produtos?grupo=salgados', label: 'Salgados', match: (s) => s.includes('grupo=salgados') },
+  { to: '/produtos?grupo=bebidas', label: 'Bebidas', match: (s) => s.includes('grupo=bebidas') },
+  { to: '/produtos?ofertas=1', label: 'Ofertas', match: (s) => s.includes('ofertas=1'), hot: true },
+];
+
+const norm = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+function SearchOverlay({ onClose }) {
+  const [q, setQ] = useState('');
+  const { visible, getCountry } = useStore();
+  const nav = useNavigate();
+  const input = useRef(null);
+  useEffect(() => input.current?.focus(), []);
+  const results = useMemo(() => {
+    if (q.trim().length < 2) return [];
+    const t = norm(q);
+    return visible.filter((p) => norm(`${p.name} ${p.brand} ${getCountry(p.country)?.name}`).includes(t)).slice(0, 6);
+  }, [q, visible, getCountry]);
+
+  const submit = (e) => {
+    e.preventDefault();
+    nav(`/produtos?q=${encodeURIComponent(q.trim())}`);
+    onClose();
+  };
+
+  return (
+    <div className="search-overlay" onClick={onClose}>
+      <div className="search-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Buscar produtos">
+        <form onSubmit={submit} className="search-form">
+          <Search size={22} />
+          <input ref={input} id="busca" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Busque por produto, marca ou país…" aria-label="Buscar" onKeyDown={(e) => e.key === 'Escape' && onClose()} />
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar busca"><X /></button>
+        </form>
+        {q.trim().length >= 2 && (
+          <div className="search-results">
+            {results.length === 0 && <p className="muted">Nenhum produto encontrado para “{q}”.</p>}
+            {results.map((p) => (
+              <Link key={p.id} to={`/produto/${p.id}`} className="search-item" onClick={onClose}>
+                <ProductImage product={p} />
+                <span>
+                  <b>{p.name}</b>
+                  <small>{getCountry(p.country)?.name}</small>
+                </span>
+                <strong>{brl(finalPrice(p))}</strong>
+              </Link>
+            ))}
+            {results.length > 0 && (
+              <button className="link-arrow" onClick={submit}>Ver todos os resultados <ArrowRight size={16} /></button>
+            )}
+          </div>
+        )}
+        {q.trim().length < 2 && (
+          <div className="search-hints">
+            <span className="muted">Buscas populares</span>
+            {['Pringles', 'Japão', 'Monster', 'Trufas', 'Sour'].map((h) => (
+              <button key={h} className="chip" onClick={() => setQ(h)}>{h}</button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function Header() {
+  const cart = useCart();
+  const fav = useFavorites();
+  const { customer } = useAuth();
+  const loc = useLocation();
+  const [menu, setMenu] = useState(false);
+  const [search, setSearch] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [bumping, setBumping] = useState(false);
+
+  useEffect(() => {
+    const on = () => setScrolled(window.scrollY > 10);
+    on();
+    window.addEventListener('scroll', on, { passive: true });
+    return () => window.removeEventListener('scroll', on);
+  }, []);
+  useEffect(() => setMenu(false), [loc.pathname, loc.search]);
+  useEffect(() => {
+    if (!cart.bump) return;
+    setBumping(true);
+    const t = setTimeout(() => setBumping(false), 600);
+    return () => clearTimeout(t);
+  }, [cart.bump]);
+  useEffect(() => {
+    document.body.style.overflow = menu || search ? 'hidden' : '';
+  }, [menu, search]);
+
+  const isActive = (item) => {
+    if (item.end) return loc.pathname === '/';
+    if (item.match) return loc.pathname === '/produtos' && item.match(loc.search);
+    return loc.pathname.startsWith(item.to);
+  };
+
+  return (
+    <>
+      <header className={`header ${scrolled ? 'scrolled' : ''}`}>
+        <div className="header-inner">
+          <button className="icon-btn only-mobile" onClick={() => setMenu(true)} aria-label="Abrir menu"><Menu /></button>
+          <Logo />
+          <nav className="main-nav" aria-label="Principal">
+            {NAV.map((item) => (
+              <Link key={item.label} to={item.to} className={`nav-link ${isActive(item) ? 'active' : ''} ${item.hot ? 'hot' : ''}`} aria-current={isActive(item) ? 'page' : undefined}>
+                {item.label}
+              </Link>
+            ))}
+          </nav>
+          <div className="header-actions">
+            <button className="icon-btn" onClick={() => setSearch(true)} aria-label="Buscar"><Search /></button>
+            <Link to="/favoritos" className="icon-btn hide-xs" aria-label="Favoritos">
+              <Heart />
+              {fav.ids.length > 0 && <span className="dot-count">{fav.ids.length}</span>}
+            </Link>
+            <button className={`icon-btn cart-btn ${bumping ? 'bump' : ''}`} onClick={() => cart.setOpen(true)} aria-label={`Carrinho, ${cart.count} itens`}>
+              <ShoppingBag />
+              {cart.count > 0 && <span className="dot-count">{cart.count}</span>}
+            </button>
+            <Link to="/entrar" className="login-btn hide-sm">
+              <User size={18} /> {customer ? customer.name.split(' ')[0] : 'Entrar'}
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <div className={`mobile-menu ${menu ? 'open' : ''}`} aria-hidden={!menu}>
+        <div className="mm-backdrop" onClick={() => setMenu(false)} />
+        <aside className="mm-panel">
+          <div className="mm-top">
+            <Logo />
+            <button className="icon-btn" onClick={() => setMenu(false)} aria-label="Fechar menu"><X /></button>
+          </div>
+          <nav>
+            {NAV.map((item) => (
+              <Link key={item.label} to={item.to} className={`mm-link ${isActive(item) ? 'active' : ''}`}>
+                {item.label} <ArrowRight size={18} />
+              </Link>
+            ))}
+            <Link to="/favoritos" className="mm-link">Favoritos <Heart size={18} /></Link>
+            <Link to="/entrar" className="mm-link">{customer ? `Olá, ${customer.name.split(' ')[0]}` : 'Entrar / Cadastrar'} <User size={18} /></Link>
+          </nav>
+        </aside>
+      </div>
+
+      {search && <SearchOverlay onClose={() => setSearch(false)} />}
+    </>
+  );
+}
