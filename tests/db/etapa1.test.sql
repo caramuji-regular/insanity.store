@@ -120,7 +120,7 @@ select tests.ok(not public.is_admin(), 'cliente: is_admin() = falso');
 select tests.throws($$insert into storage.objects (bucket_id, name) values ('product-images', 'x.jpg')$$, '42501', 'cliente: não envia foto');
 
 -- ── Admin ────────────────────────────────────────────────────────────
-select tests.as_user(:admin);
+select tests.as_user(:admin, 'aal2');
 select tests.ok(public.is_admin(), 'admin: is_admin() = verdadeiro');
 select tests.ok((select count(*) from public.orders) = 7, 'admin: vê todos os pedidos');
 select tests.ok((select count(*) from public.products) = 31, 'admin: vê todos os produtos, inclusive ocultos');
@@ -147,4 +147,40 @@ select tests.ok((select source = 'webhook' and note = 'pagamento 123' from publi
 delete from auth.users where id = :cliente_a;
 select tests.ok((select count(*) from public.customers where id = :cliente_a) = 0, 'exclusão de conta: perfil e endereços apagados');
 select tests.ok((select count(*) from public.orders where contact_email = 'a@exemplo.com' and customer_id is null) = 1, 'exclusão de conta: pedido fica, desvinculado');
+rollback;
+
+-- ── Auditoria de segurança ───────────────────────────────────────────
+begin;
+select tests.as_anon();
+select tests.throws($$truncate public.orders$$, '42501', 'visitante: não apaga a tabela de pedidos (TRUNCATE ignora o RLS)');
+select tests.throws($$delete from public.products$$, '42501', 'visitante: não apaga produtos');
+select tests.throws($$select public.refresh_units_sold(array[]::uuid[])$$, '42501', 'visitante: não chama funções internas');
+select tests.throws($$select nextval('public.order_number_seq')$$, '42501', 'visitante: não consome a numeração de pedidos');
+rollback;
+
+begin;
+insert into auth.users (id, email, raw_user_meta_data) values
+  (:cliente_a, 'a@exemplo.com', jsonb_build_object('full_name', repeat('x', 500), 'role', 'admin', 'is_admin', true)),
+  (:admin,     'admin@exemplo.com', '{}');
+insert into public.user_roles (user_id, role) values (:admin, 'admin');
+select tests.ok(not exists (select 1 from public.user_roles where user_id = :cliente_a), 'cadastro público com "role: admin" nos dados não vira admin');
+select tests.ok((select char_length(full_name) from public.customers where id = :cliente_a) = 120, 'cadastro: nome gigante é cortado em 120 caracteres');
+
+select tests.as_user(:admin, 'aal1');
+select tests.ok(not public.is_admin(), 'admin sem verificação em duas etapas não tem poder de admin');
+select tests.ok((select count(*) from public.orders) = 0, 'admin sem MFA: não vê pedidos de clientes');
+select tests.ok(tests.affected($$update public.products set price = 1 returning 1$$) = 0, 'admin sem MFA: não altera preços');
+
+select tests.as_user(:cliente_a);
+select tests.throws($$update public.customers set created_at = now() - interval '9 years'$$, '42501', 'cliente: não altera campos de controle do perfil');
+select tests.throws($$update public.customers set full_name = repeat('x', 121)$$, '23514', 'cliente: nome limitado a 120 caracteres');
+select tests.throws($$insert into public.addresses (customer_id, cep, street, number, city, uf) values (auth.uid(), '95650000', repeat('r', 201), '1', 'Igrejinha', 'RS')$$, '23514', 'cliente: endereço com tamanho limitado');
+select tests.throws($$select nextval('public.order_number_seq')$$, '42501', 'cliente: não consome a numeração de pedidos');
+
+select tests.as_superuser();
+select tests.throws($$update public.settings set instagram_url = 'javascript:alert(1)'$$, '23514', 'link do Instagram só aceita https');
+select tests.throws($$update public.settings set whatsapp = '<script>'$$, '23514', 'WhatsApp só aceita dígitos e sinais de telefone');
+select tests.throws($$update public.product_images set storage_path = 'https://site-falso.com/x.jpg' where sort_order = 0$$, '23514', 'foto: não aceita URL externa');
+select tests.throws($$update public.product_images set storage_path = 'demo/../../segredo' where sort_order = 0$$, '23514', 'foto: não aceita ".." no caminho');
+select tests.throws($$update public.products set pack_style = '{"bg": "red;background:url(x)", "fg": "#ffffff", "label": "X"}' where slug = 'pocky-morango'$$, '23514', 'embalagem ilustrada: cor só em hexadecimal');
 rollback;

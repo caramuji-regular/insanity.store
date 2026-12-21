@@ -57,11 +57,12 @@ begin
 end;
 $$;
 
-create function tests.as_user(uid uuid)
+-- aal1 = só senha; aal2 = senha + verificação em duas etapas (MFA).
+create function tests.as_user(uid uuid, aal text default 'aal1')
 returns void language plpgsql as $$
 begin
   perform set_config('request.jwt.claims',
-    json_build_object('sub', uid, 'role', 'authenticated')::text, true);
+    json_build_object('sub', uid, 'role', 'authenticated', 'aal', aal)::text, true);
   execute 'set local role authenticated';
 end;
 $$;
