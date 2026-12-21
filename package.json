@@ -1,0 +1,15 @@
+{
+  "name": "insanity-store",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:db": "bash tests/db/run.sh",
+    "seed:images": "node scripts/upload-demo-images.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@supabase/supabase-js": "^2.0.0"
+  }
+}
