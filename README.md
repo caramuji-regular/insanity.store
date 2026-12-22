@@ -6,12 +6,13 @@ com lojas físicas em Canela e Igrejinha (RS).
 O projeto está saindo da prévia aprovada (dados no navegador) para o sistema real
 (Supabase + Mercado Pago), em etapas. Plano e situação de cada etapa: [docs/etapas.md](docs/etapas.md).
 
-> **Situação atual (Etapa 4):** o site lê produtos, preços, estoque e configurações do
-> Supabase; clientes criam conta e usam "Minha conta"; o checkout **registra pedidos de
-> verdade** pelo servidor (preço e frete recalculados no banco, estoque reservado, pedido
-> expira sem pagamento). Ainda **não há cobrança** (Mercado Pago entra na Etapa 5) e o frete
-> é por tabela fixa (Etapa 6). O painel admin tem login real com verificação em duas etapas;
-> as telas de gestão voltam na Etapa 8. Produtos ainda são **dados de demonstração**
+> **Situação atual (Etapa 5):** o site lê produtos, preços, estoque e configurações do
+> Supabase; clientes criam conta e usam "Minha conta"; o checkout registra pedidos pelo
+> servidor (preço e frete recalculados no banco, estoque reservado, expiração) e leva ao
+> **Mercado Pago (Checkout Pro)** para pagar. O pagamento só funciona depois de cadastrar as
+> chaves do Mercado Pago no Supabase ([passo a passo](docs/etapa-5-pagamentos.md)). O frete
+> ainda é por tabela fixa (Etapa 6). O painel admin tem login real com verificação em duas
+> etapas; as telas de gestão voltam na Etapa 8. Produtos ainda são **dados de demonstração**
 > (`is_demo`). Não use como loja real.
 
 ## Rodar o site
@@ -59,7 +60,8 @@ src/
   styles/      fonts.css, global.css, admin.css
 supabase/
   migrations/  Esquema do banco, regras de acesso (RLS), segurança e bucket de fotos
-  functions/   Edge Functions (create-order: única porta para criar pedidos)
+  functions/   Edge Functions: create-order (criar pedido), order-payment (pagar no Mercado Pago),
+               mp-webhook (avisos de pagamento, assinatura conferida), _shared (Mercado Pago)
   seed.sql     Estrutura da loja + dados de demonstração (is_demo = true)
   scripts/     remove-demo.sql: apaga os dados de demonstração antes de abrir ao público
 tests/db/      Testes do banco (regras de dados, permissões e gatilhos)
@@ -121,6 +123,10 @@ npm run test:db
 Nenhuma chave vai para o código. Use `.env` (ignorado pelo Git) no seu computador e as
 variáveis de ambiente da Vercel e do Supabase em produção. A chave `service_role`
 ignora todas as regras de acesso: nunca a coloque no front-end.
+
+Segredos das Edge Functions (Supabase → Edge Functions → Secrets): `MP_ACCESS_TOKEN`,
+`MP_WEBHOOK_SECRET`, `SITE_URL` e, opcionais, `ALLOWED_ORIGINS` e `MP_STATEMENT_DESCRIPTOR`.
+O Access Token do Mercado Pago fica só lá, nunca no site.
 
 ## Conteúdo que depende da loja
 

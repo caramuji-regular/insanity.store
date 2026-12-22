@@ -1,0 +1,114 @@
+# Etapa 5 · Pagamento pelo Mercado Pago (Checkout Pro)
+
+## Como funciona
+
+1. O cliente registra o pedido (Etapa 4). O site chama a função `order-payment`, que cria a
+   cobrança no Mercado Pago com os valores **do banco**: itens, preços e frete. O cliente é
+   levado à página segura do Mercado Pago.
+2. O cliente paga lá, com Pix, cartão ou boleto, conforme o que escolheu no checkout.
+   **Os dados do cartão são digitados no Mercado Pago e nunca passam pelo site nem pelo
+   nosso servidor.**
+3. O Mercado Pago avisa a função `mp-webhook`, que:
+   - confere a **assinatura secreta** do aviso. Aviso sem assinatura válida é recusado;
+   - **não confia no conteúdo do aviso**: consulta o pagamento direto na API do Mercado Pago
+     com o Access Token;
+   - aplica o resultado no banco com `public.apply_payment()`.
+4. O cliente volta para a página do pedido. Ela confere o pagamento na hora, para não depender
+   só do aviso. O botão "Já paguei, atualizar" faz a mesma coisa.
+
+## Regras do banco (`supabase/migrations/20261223120000_pagamentos.sql`)
+
+- **Aprovado com o valor certo** (igual ao total calculado pelo banco, em reais): o pedido
+  vira **Aprovado**. Ficam gravados a data do pagamento e a forma usada de fato. O pedido para
+  de expirar.
+- **Valor ou moeda diferente: nunca aprova.** O pedido fica marcado `valor_divergente` para a
+  loja ver.
+- **O mesmo aviso repetido não muda nada.** O Mercado Pago reenvia avisos, e o histórico não
+  duplica.
+- **Recusado:** o pedido continua aguardando e o cliente pode tentar de novo.
+- **Boleto ou Pix gerado e ainda não pago:** a reserva do estoque é estendida até o vencimento
+  mais 1 dia, no máximo 7 dias desde o pedido.
+- **Pagamento devolvido ou contestado antes do envio:** o pedido é cancelado e o estoque volta.
+  Depois do envio, o pedido só é marcado (`estorno_apos_envio`).
+- **Pago depois de expirar:** o pedido continua cancelado, porque o estoque já foi devolvido.
+  Ele fica marcado `pago_apos_cancelamento` para a loja decidir entre separar de novo ou
+  devolver o dinheiro.
+- **Pago duas vezes:** fica marcado `pagamento_duplicado` para a loja devolver um dos
+  pagamentos.
+- **Tabela `payments`:** guarda só o necessário (nº do pagamento, status, valor, forma). Nada
+  de dados de cartão nem documento do pagador. Só o admin, com verificação em duas etapas, lê
+  essa tabela, e ninguém grava nela pela API.
+- As marcações para a loja aparecem no painel na Etapa 8.
+
+## Testes
+
+- `npm run test:db`: 185 verificações, 27 novas, cobrindo todas as regras acima e as
+  permissões.
+- `deno test supabase/functions/_shared/`: 4 testes da conferência de assinatura:
+  - assinatura certa é aceita;
+  - id trocado é recusado;
+  - segredo, horário ou formato errado são recusados;
+  - id alfanumérico é tratado corretamente.
+- `tests/db/verificar-servidor.sql`: checagens 23 a 25 (permissões e RLS de pagamentos), ok no
+  projeto real.
+- Funções publicadas, sem as chaves:
+  - pagar e o aviso respondem "não configurado" (503);
+  - pedido inválido é recusado (400);
+  - GET é recusado (405).
+- Checkout no navegador contra o banco real: **30/30**. Sem as chaves, o pedido é registrado e
+  aparece o aviso "pagamento online ainda não está ativo", com o botão para pagar depois.
+- **Falta o teste com o Mercado Pago de verdade.** Ele depende das suas chaves de teste (ver
+  abaixo).
+
+## O que você precisa fazer
+
+### 1. Criar a aplicação no Mercado Pago (com a conta da loja)
+
+- Abra <https://www.mercadopago.com.br/developers> e entre com a conta do Mercado Pago da
+  loja.
+- Vá em **Suas integrações → Criar aplicação**.
+- Escolha **Pagamentos online**, depois **Checkout Pro**.
+
+### 2. Guardar as chaves no Supabase (nunca no chat, no código ou no Git)
+
+- No Mercado Pago, abra **Credenciais de teste** e copie o **Access Token**.
+- No Supabase, abra o projeto `insanity-store` e vá em **Edge Functions → Secrets** (ou
+  **Project Settings → Edge Functions**).
+- Crie estes segredos:
+
+| Nome | Valor |
+|---|---|
+| `MP_ACCESS_TOKEN` | o Access Token **de teste**, por enquanto |
+| `SITE_URL` | endereço do site (ex.: o link da Vercel). Opcional enquanto testamos. |
+| `MP_STATEMENT_DESCRIPTOR` | opcional: nome na fatura do cartão (até 13 letras). Você decide o texto. |
+
+### 3. Cadastrar o aviso de pagamento (webhook)
+
+- Na aplicação do Mercado Pago, vá em **Webhooks → Configurar notificações**.
+- Em **URL de teste**, coloque:
+  `https://xbsbdhnpwiyiirclxeeo.supabase.co/functions/v1/mp-webhook`
+- Marque o evento **Pagamentos** e salve.
+- Copie a **Assinatura secreta** que aparece.
+- No Supabase, crie o segredo `MP_WEBHOOK_SECRET` com esse valor.
+
+### 4. Avisar que terminou
+
+- Eu crio um pedido de teste e confiro que a página do Mercado Pago abre com o valor certo.
+- O pagamento de teste em si (cartão de teste do Mercado Pago) você faz uma vez pelo celular
+  ou computador. Eu não consigo abrir o site do Mercado Pago daqui.
+- Depois eu confiro se o pedido virou "Aprovado" sozinho.
+
+### Para vender de verdade (Etapa 9)
+
+- Troque `MP_ACCESS_TOKEN` pelo Access Token de **produção**.
+- Cadastre a **URL de produção** do webhook, com o mesmo endereço.
+- Troque `MP_WEBHOOK_SECRET` pela assinatura de produção.
+- Defina `SITE_URL` com o domínio da loja.
+
+## Decisões que são suas
+
+- **Parcelamento:** hoje vale o padrão da sua conta Mercado Pago. Diga se quer limitar o
+  número de parcelas ou oferecer parcelas sem juros.
+- **Prazo para pagar:** hoje é 72 h (`settings.order_expiry_hours`).
+- **Avisos por e-mail ao cliente:** o recibo do pagamento o próprio Mercado Pago envia. O
+  e-mail da loja (pedido recebido, pedido enviado) entra com o provedor de e-mail.
