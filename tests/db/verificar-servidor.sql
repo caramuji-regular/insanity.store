@@ -105,6 +105,15 @@ begin
   select count(*)::text into v from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname = 'public' and p.prosecdef and p.proname in ('is_admin', 'alcohol_sales_enabled', 'category_is_adult');
   insert into _sec values (19, 'funções privilegiadas fora do schema exposto pela API', '0', v);
+
+  ---------------- Etapa 4 · pedidos ----------------
+  insert into _sec values (20, 'visitante não chama create_order direto', 'false',
+    has_function_privilege('anon', 'public.create_order(uuid,jsonb)', 'execute')::text);
+  insert into _sec values (21, 'cliente não chama create_order direto', 'false',
+    has_function_privilege('authenticated', 'public.create_order(uuid,jsonb)', 'execute')::text);
+  insert into _sec values (22, 'ninguém de fora dispara a expiração', 'false',
+    (has_function_privilege('anon', 'public.expire_orders()', 'execute')
+     or has_function_privilege('authenticated', 'public.expire_orders()', 'execute'))::text);
 end $$;
 
 select n, teste, esperado, obtido,

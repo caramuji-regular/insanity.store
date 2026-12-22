@@ -46,7 +46,8 @@ select tests.ok(not exists (
     and p.proname in ('is_admin', 'alcohol_sales_enabled', 'category_is_adult')),
   'is_admin, alcohol_sales_enabled e category_is_adult em public não são security definer');
 select tests.ok((select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-                 where n.nspname = 'private' and p.prosecdef) = 3,
+                 where n.nspname = 'private' and p.prosecdef
+                   and p.proname in ('is_admin', 'alcohol_sales_enabled', 'category_is_adult')) = 3,
   'as três funções privilegiadas estão no schema private');
 
 -- As regras continuam valendo com os atalhos.

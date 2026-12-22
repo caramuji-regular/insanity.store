@@ -41,6 +41,8 @@ for f in "$ROOT"/tests/db/*.test.sql; do
     exit 1
   fi
 done
+echo "→ concorrência"
+"$ROOT/tests/db/concorrencia.sh" "${PSQL[@]}"
 echo "→ remoção dos dados de demonstração"
 "${PSQL[@]}" -f "$ROOT/supabase/scripts/remove-demo.sql"
 "${PSQL[@]}" -tA -c "select 'produtos demo restantes: ' || count(*) from public.products where is_demo"
