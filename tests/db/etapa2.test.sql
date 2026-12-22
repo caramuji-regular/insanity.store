@@ -34,3 +34,16 @@ select tests.ok((select count(*) from public.products where in_stock and final_p
   'visitante: filtra por preço final e disponibilidade');
 select tests.as_superuser();
 rollback;
+
+-- Contagem por categoria e país respeita o que cada um pode ver.
+begin;
+select tests.as_anon();
+select tests.ok((public.catalog_facets() ->> 'total')::int = 26, 'contagem: visitante conta 26 produtos (sem os +18)');
+select tests.ok((public.catalog_facets() -> 'byCategory' ->> 'alcoolicas') is null, 'contagem: categoria +18 some para o visitante');
+select tests.ok((public.catalog_facets() -> 'byCountry' ->> 'japao')::int = 5, 'contagem: 5 produtos do Japão');
+select tests.as_superuser();
+update public.settings set sells_alcohol = true;
+select tests.as_anon();
+select tests.ok((public.catalog_facets() ->> 'total')::int = 31, 'contagem: com a venda de álcool ligada, os +18 entram');
+select tests.as_superuser();
+rollback;
