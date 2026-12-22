@@ -419,3 +419,11 @@ enabled = true
 # visitantes compram sem conta, então o portão de JWT do Supabase fica desligado aqui.
 [functions.create-order]
 verify_jwt = false
+
+# Etapa 5 · Pagamento. order-payment é chamada pelo site (visitante, com o link do pedido);
+# mp-webhook é chamada pelo Mercado Pago e confere a assinatura x-signature.
+[functions.order-payment]
+verify_jwt = false
+
+[functions.mp-webhook]
+verify_jwt = false
