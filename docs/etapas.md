@@ -2,8 +2,8 @@
 
 | # | Etapa | Situação |
 |---|---|---|
-| 1 | Banco de dados e segurança | Pronta, aguardando aprovação |
-| 2 | Camada de dados no front | Aguardando código-fonte da prévia |
+| 1 | Banco de dados e segurança | Pronta e aplicada no Supabase (projeto `insanity-store`, São Paulo) |
+| 2 | Camada de dados no front | Próxima (código-fonte da prévia já está no repositório) |
 | 3 | Autenticação | — |
 | 4 | Checkout e pedido | — |
 | 5 | Mercado Pago (Pix, cartão, boleto) e segurança do pagamento | — |
@@ -11,6 +11,17 @@
 | 7 | Bebidas alcoólicas (se o dono confirmar) | — |
 | 8 | Painel administrativo real | — |
 | 9 | Produção (SEO, LGPD, política de privacidade, testes, deploy) | — |
+
+## Projeto no Supabase
+
+- Projeto `insanity-store`, região São Paulo (sa-east-1), plano grátis. Criado em 22/12/2026.
+- Migrations e seed aplicados e conferidos contra os arquivos do repositório (mesmo conteúdo).
+- Verificação de segurança no próprio projeto: `tests/db/verificar-servidor.sql` (rode no SQL Editor; não grava nada).
+- Avisos do verificador do Supabase aceitos de propósito: `is_admin`, `alcohol_sales_enabled`,
+  `category_is_adult` e `get_order_by_token` podem ser chamadas pelo site. As três primeiras só
+  respondem verdadeiro/falso e são usadas pelas regras de acesso; a última exige o código e o token
+  secreto do pedido. Revisar na Etapa 3 (mover as auxiliares para um schema não exposto).
+- Pendente no painel do Supabase: regras de login (ver README) e envio das fotos de demonstração.
 
 ## Onde entra cada pedido feito durante o projeto
 

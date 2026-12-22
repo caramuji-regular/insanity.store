@@ -62,6 +62,10 @@ npm run test:db
 
 ## Colocar o banco no Supabase
 
+> O projeto `insanity-store` (São Paulo) já existe, com migrations e seed aplicados. Os passos
+> abaixo servem para recriar o banco ou montar outro ambiente. Para conferir a segurança do projeto,
+> rode `tests/db/verificar-servidor.sql` no SQL Editor (não grava nada; todas as linhas devem dar OK).
+
 1. Crie o projeto no [painel do Supabase](https://supabase.com/dashboard) (região São Paulo).
 2. Ligue este repositório ao projeto e aplique as migrations, o seed e as regras de login:
    ```bash
@@ -70,6 +74,8 @@ npm run test:db
    npx supabase db push --include-seed
    npx supabase config push   # regras de login: senha, confirmação de e-mail, MFA
    ```
+   Sem a CLI, ajuste no painel: **Authentication → Sign In / Providers → Email** (confirmar e-mail
+   ligado, senha mínima 8 com letras e números) e **Authentication → Multi-Factor** (TOTP ligado).
 3. Envie as fotos de demonstração: copie `.env.example` para `.env`, preencha e rode
    `npm run seed:images`.
 4. Crie o primeiro admin: cadastre-se pelo painel (Authentication → Users → Add user) e,
