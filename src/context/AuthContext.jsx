@@ -26,6 +26,7 @@ export function authMessage(error) {
     mfa_verification_failed: 'Código incorreto ou expirado. Confira o app e tente de novo.',
     mfa_verification_rejected: 'Código incorreto ou expirado. Confira o app e tente de novo.',
     mfa_challenge_expired: 'O código expirou. Tente de novo.',
+    mfa_ip_address_mismatch: 'Sua conexão mudou durante a verificação (comum no 4G). Tente de novo.',
     mfa_totp_enroll_not_enabled: 'A verificação em duas etapas está desativada no Supabase (Authentication → MFA).',
     mfa_totp_verify_not_enabled: 'A verificação em duas etapas está desativada no Supabase (Authentication → MFA).',
     too_many_enrolled_mfa_factors: 'Muitos apps cadastrados nesta conta. Peça para remover os antigos no Supabase.',
@@ -193,7 +194,10 @@ export function AuthProvider({ children }) {
       },
 
       async mfaVerify(factorId, code) {
-        const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId, code: code.replace(/\D/g, '') });
+        const verify = () => supabase.auth.mfa.challengeAndVerify({ factorId, code: code.replace(/\D/g, '') });
+        let { error } = await verify();
+        // Celular no 4G pode trocar de IP entre o pedido do desafio e a confirmação: tenta de novo uma vez.
+        if (error?.code === 'mfa_ip_address_mismatch') ({ error } = await verify());
         if (error) fail(error);
       },
     };
