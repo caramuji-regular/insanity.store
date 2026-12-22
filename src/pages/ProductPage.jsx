@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Heart, ShoppingBag, Zap, ShieldCheck, Store, Truck, ChevronRight, ShieldAlert } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
@@ -11,6 +11,10 @@ import QtyStepper from '../components/QtyStepper';
 import Flag from '../components/Flag';
 import { Availability } from '../components/ProductCard';
 import NotFound from './NotFound';
+import { ErrorState } from '../components/LoadState';
+import { useQuery } from '../hooks/useQuery';
+import { useProducts } from '../hooks/useProducts';
+import { repository } from '../services/repository';
 import { brl, discountPct, finalPrice, hasPromo } from '../utils/format';
 
 export default function ProductPage() {
@@ -19,18 +23,33 @@ export default function ProductPage() {
   const cart = useCart();
   const fav = useFavorites();
   const nav = useNavigate();
-  const product = store.visible.find((p) => p.id === id);
+  const q = useQuery('product:' + id, () => repository.getProduct(id));
+  const { error, reload } = q;
+  // Durante a troca de produto, não mostra o anterior (undefined = carregando, null = não existe).
+  const product = q.loading ? (q.data?.id === id ? q.data : undefined) : q.data;
   const [qty, setQty] = useState(1);
   const [img, setImg] = useState(0);
-  useReveal([id]);
+  useEffect(() => { if (product) store.remember([product]); }, [product]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setQty(1); setImg(0); }, [id]);
 
+  // Relacionados: mesma categoria ou mesmo país; completa com o mesmo grupo.
+  const groupCats = product ? store.categories.filter((c) => c.group === store.groupOf(product)).map((c) => c.id) : [];
+  const near = useProducts(
+    { orCategoryOrCountry: product && { category: product.category, country: product.country }, excludeId: id, pageSize: 10 },
+    { enabled: !!product }
+  );
+  const sameGroup = useProducts(
+    { categoryIds: groupCats, excludeId: id, pageSize: 10 },
+    { enabled: !!product && near.loaded && near.items.length < 10 && groupCats.length > 0 }
+  );
   const related = useMemo(() => {
-    if (!product) return [];
-    const same = store.visible.filter((p) => p.id !== product.id && (p.category === product.category || p.country === product.country));
-    const rest = store.visible.filter((p) => p.id !== product.id && store.groupOf(p) === store.groupOf(product) && !same.includes(p));
-    return [...same, ...rest].slice(0, 10);
-  }, [product, store]);
+    const seen = new Set(near.items.map((p) => p.id));
+    return [...near.items, ...sameGroup.items.filter((p) => !seen.has(p.id))].slice(0, 10);
+  }, [near.items, sameGroup.items]);
+  useReveal([id, product, related.length]);
 
+  if (error && !product) return <div className="wrap section"><ErrorState error={error} onRetry={reload} /></div>;
+  if (product === undefined) return <div className="boot-state"><span className="muted" role="status">Carregando produto…</span></div>;
   if (!product) return <NotFound />;
 
   const country = store.getCountry(product.country);

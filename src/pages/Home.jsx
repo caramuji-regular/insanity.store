@@ -1,6 +1,5 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, Sparkles, Instagram, MapPin, Globe2, Store, Flame } from 'lucide-react';
-import { useMemo } from 'react';
 import { useStore } from '../context/StoreContext';
 import { useReveal } from '../hooks/useReveal';
 import { IMAGES } from '../data/images';
@@ -8,7 +7,20 @@ import SectionHeader from '../components/SectionHeader';
 import ProductCarousel from '../components/ProductCarousel';
 import ProductCard from '../components/ProductCard';
 import Flag from '../components/Flag';
-import { hasPromo } from '../utils/format';
+import { ErrorState, GridSkeleton } from '../components/LoadState';
+import { useProducts, useFacets } from '../hooks/useProducts';
+
+// Consultas da vitrine (cada uma busca só o que mostra).
+const Q_BEST = { ordem: 'vendidos', pageSize: 10 };
+const Q_NEW = { novidades: true, ordem: 'novidades', pageSize: 10 };
+const Q_DEALS = { ofertas: true, pageSize: 4 };
+
+function Shelf({ query, label }) {
+  const { items, loaded, error, reload } = useProducts(query);
+  if (error && !loaded) return <ErrorState compact error={error} onRetry={reload} />;
+  if (!loaded) return <GridSkeleton count={4} />;
+  return <ProductCarousel products={items} label={label} />;
+}
 
 const FEATURED_CATS = [
   { title: 'Doces e chocolates', text: 'Trufas belgas, barras alemãs e clássicos do mundo', img: 'truffles', to: '/produtos?grupo=doces', tone: 'purple' },
@@ -30,19 +42,15 @@ const HERO_IMGS = [
 const INSTA = ['bubble', 'monster', 'pringles', 'truffles', 'toxic', 'milka', 'trolli', 'coke-vanilla'];
 
 export default function Home() {
-  const { visible, countries, settings } = useStore();
-  useReveal([]);
+  const { countries, settings } = useStore();
+  const { items: deals, loaded: dealsLoaded } = useProducts(Q_DEALS);
+  const facets = useFacets();
+  // Elementos que aparecem depois de carregar também ganham a animação de entrada.
+  useReveal([dealsLoaded, facets.loading]);
 
-  const bestSellers = useMemo(() => [...visible].sort((a, b) => b.sold - a.sold).slice(0, 10), [visible]);
-  const newest = useMemo(
-    () => visible.filter((p) => p.isNew).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 10),
-    [visible]
-  );
-  const deals = useMemo(() => visible.filter(hasPromo).slice(0, 4), [visible]);
   const featuredCountries = countries.filter((c) => c.featured);
-  const countFor = (id) => visible.filter((p) => p.country === id).length;
-  const featuredIds = new Set(featuredCountries.map((c) => c.id));
-  const othersCount = visible.filter((p) => !featuredIds.has(p.country)).length;
+  const countFor = (id) => facets.byCountry[id] || 0;
+  const othersCount = facets.total - featuredCountries.reduce((s, c) => s + countFor(c.id), 0);
 
   return (
     <>
@@ -132,7 +140,7 @@ export default function Home() {
       {/* MAIS VENDIDOS */}
       <section className="section wrap">
         <SectionHeader kicker="Mais vendidos" title="Seu próximo snack favorito está aqui" to="/produtos?ordem=vendidos" />
-        <div className="reveal"><ProductCarousel products={bestSellers} label="Mais vendidos" /></div>
+        <div className="reveal"><Shelf query={Q_BEST} label="Mais vendidos" /></div>
       </section>
 
       {/* OFERTAS */}
@@ -159,7 +167,7 @@ export default function Home() {
       {/* NOVIDADES */}
       <section className="section wrap">
         <SectionHeader kicker="Novidades na loja" title="Acabou de chegar" to="/produtos?novidades=1" />
-        <div className="reveal"><ProductCarousel products={newest} label="Novidades" /></div>
+        <div className="reveal"><Shelf query={Q_NEW} label="Novidades" /></div>
       </section>
 
       {/* LOJA FÍSICA */}

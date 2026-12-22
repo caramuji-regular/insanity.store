@@ -4,10 +4,20 @@ import { useStore } from '../context/StoreContext';
 import { useReveal } from '../hooks/useReveal';
 import Flag from '../components/Flag';
 import ProductImage from '../components/ProductImage';
+import { useProducts, useFacets } from '../hooks/useProducts';
+
+// Até 3 miniaturas por país (consulta pequena, guardada em cache).
+function Thumbs({ countryId, count }) {
+  const { items, loaded } = useProducts({ countryIds: [countryId], pageSize: 3 }, { enabled: count > 0 });
+  if (count === 0) return <span className="muted small">Em breve</span>;
+  if (!loaded) return <span className="muted small">Carregando…</span>;
+  return items.map((p) => <ProductImage key={p.id} product={p} />);
+}
 
 export default function Countries() {
-  const { countries, visible } = useStore();
-  useReveal([]);
+  const { countries } = useStore();
+  const facets = useFacets();
+  useReveal([facets.loading]);
   const sorted = [...countries].sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0));
   return (
     <>
@@ -21,17 +31,16 @@ export default function Countries() {
       <div className="wrap section">
         <div className="country-big-grid">
           {sorted.map((c, i) => {
-            const items = visible.filter((p) => p.country === c.id);
+            const n = facets.byCountry[c.id] || 0;
             return (
               <Link key={c.id} to={`/produtos?pais=${c.id}`} className="country-big reveal" style={{ '--d': `${(i % 6) * 50}ms` }}>
                 <div className="cb-head">
                   <Flag code={c.flag} size={30} />
-                  <div><b>{c.name}</b><small>{items.length} {items.length === 1 ? 'produto' : 'produtos'}</small></div>
+                  <div><b>{c.name}</b><small>{facets.loading ? '…' : `${n} ${n === 1 ? 'produto' : 'produtos'}`}</small></div>
                   <ArrowRight className="cc-arrow" size={20} />
                 </div>
                 <div className="cb-thumbs">
-                  {items.slice(0, 3).map((p) => <ProductImage key={p.id} product={p} />)}
-                  {items.length === 0 && <span className="muted small">Em breve</span>}
+                  {!facets.loading && <Thumbs countryId={c.id} count={n} />}
                 </div>
               </Link>
             );

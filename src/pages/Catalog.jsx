@@ -1,10 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { SlidersHorizontal, X, Search, PackageSearch } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import ProductCard from '../components/ProductCard';
 import Flag from '../components/Flag';
-import { finalPrice, hasPromo } from '../utils/format';
+import { ErrorState, GridSkeleton } from '../components/LoadState';
+import { useProducts, useFacets } from '../hooks/useProducts';
+import { PAGE_SIZE, normalize } from '../services/repository';
 
 const SORTS = [
   { id: 'relevancia', name: 'Relevância' },
@@ -13,11 +15,10 @@ const SORTS = [
   { id: 'novidades', name: 'Novidades' },
   { id: 'vendidos', name: 'Mais vendidos' },
 ];
-const norm = (s = '') => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const list = (v) => (v ? v.split(',').filter(Boolean) : []);
 
 export default function Catalog() {
-  const { visible, groups, categories, countries, getCountry, getCategory, groupOf, settings } = useStore();
+  const { groups, categories, countries, getCountry, getCategory, settings } = useStore();
   const [params, setParams] = useSearchParams();
   const [panel, setPanel] = useState(false);
 
@@ -40,29 +41,39 @@ export default function Catalog() {
   };
   const toggleIn = (key, arr, id) => set(key, (arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id]).join(','));
 
-  const results = useMemo(() => {
-    const t = norm(q);
-    let r = visible.filter((p) => {
-      if (t && !norm(`${p.name} ${p.brand} ${getCountry(p.country)?.name} ${getCategory(p.category)?.name}`).includes(t)) return false;
-      if (grupo && groupOf(p) !== grupo) return false;
-      if (cats.length && !cats.includes(p.category)) return false;
-      if (paises.length && !paises.includes(p.country)) return false;
-      if (ofertas && !hasPromo(p)) return false;
-      if (novidades && !p.isNew) return false;
-      if (disponivel && p.stock <= 0) return false;
-      if (min && finalPrice(p) < Number(min)) return false;
-      if (max && finalPrice(p) > Number(max)) return false;
-      return true;
-    });
-    const by = {
-      menor: (a, b) => finalPrice(a) - finalPrice(b),
-      maior: (a, b) => finalPrice(b) - finalPrice(a),
-      novidades: (a, b) => b.createdAt.localeCompare(a.createdAt),
-      vendidos: (a, b) => b.sold - a.sold,
-      relevancia: (a, b) => (b.featured - a.featured) || (b.stock > 0) - (a.stock > 0) || b.sold - a.sold,
-    }[ordem];
-    return [...r].sort(by);
-  }, [visible, q, grupo, cats, paises, ofertas, novidades, disponivel, min, max, ordem, getCountry, getCategory, groupOf]);
+  // Busca espera a pessoa parar de digitar (evita uma consulta por letra).
+  const [qDebounced, setQDebounced] = useState(q);
+  useEffect(() => {
+    const t = setTimeout(() => setQDebounced(q), 300);
+    return () => clearTimeout(t);
+  }, [q]);
+
+  // "Mostrar mais": aumenta a página; volta ao início quando os filtros mudam.
+  const [pages, setPages] = useState(1);
+  const filterKey = [qDebounced, grupo, cats.join(), paises.join(), ofertas, novidades, disponivel, min, max, ordem].join('|');
+  useEffect(() => setPages(1), [filterKey]);
+
+  // Filtros traduzidos para a consulta ao banco (busca, filtros e ordenação rodam lá).
+  const query = useMemo(() => {
+    const groupCats = grupo ? categories.filter((c) => c.group === grupo).map((c) => c.id) : null;
+    let categoryIds = cats.length ? cats : groupCats;
+    if (cats.length && groupCats) categoryIds = cats.filter((c) => groupCats.includes(c));
+    if (categoryIds && categoryIds.length === 0) categoryIds = ['-']; // combinação sem resultado
+    const t = normalize(qDebounced);
+    return {
+      q: qDebounced,
+      matchCountryIds: t ? countries.filter((c) => normalize(c.name).includes(t)).map((c) => c.id) : [],
+      matchCategoryIds: t ? categories.filter((c) => normalize(c.name).includes(t)).map((c) => c.id) : [],
+      categoryIds: categoryIds || undefined,
+      countryIds: paises.length ? paises : undefined,
+      ofertas, novidades, disponivel, min, max, ordem,
+      page: 0,
+      pageSize: PAGE_SIZE * pages,
+    };
+  }, [filterKey, pages, categories, countries]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const { items: results, total, loading, error, reload, loaded } = useProducts(query);
+  const facets = useFacets();
 
   const title = ofertas ? 'Ofertas especiais'
     : novidades ? 'Novidades internacionais'
@@ -71,7 +82,6 @@ export default function Catalog() {
     : q ? `Resultados para “${q}”` : 'Todos os produtos';
 
   const visibleCats = categories.filter((c) => (!grupo || c.group === grupo) && (settings.sellsAlcohol || !c.adult));
-  const countIn = (fn) => visible.filter(fn).length;
 
   const chips = [
     q && { label: `Busca: ${q}`, clear: () => set('q', '') },
@@ -113,7 +123,7 @@ export default function Catalog() {
             <label key={c.id} className="check">
               <input type="checkbox" checked={cats.includes(c.id)} onChange={() => toggleIn('categoria', cats, c.id)} />
               <span>{c.name}</span>
-              <small>{countIn((p) => p.category === c.id)}</small>
+              <small>{facets.byCategory[c.id] || 0}</small>
             </label>
           ))}
         </div>
@@ -127,7 +137,7 @@ export default function Catalog() {
               <input type="checkbox" checked={paises.includes(c.id)} onChange={() => toggleIn('pais', paises, c.id)} />
               <Flag code={c.flag} size={11} />
               <span>{c.name}</span>
-              <small>{countIn((p) => p.country === c.id)}</small>
+              <small>{facets.byCountry[c.id] || 0}</small>
             </label>
           ))}
         </div>
@@ -157,7 +167,9 @@ export default function Catalog() {
         <div className="wrap">
           <span className="kicker">Catálogo</span>
           <h1>{title}</h1>
-          <p className="muted">{results.length} {results.length === 1 ? 'produto encontrado' : 'produtos encontrados'}</p>
+          <p className="muted" aria-live="polite">
+            {loaded ? `${total} ${total === 1 ? 'produto encontrado' : 'produtos encontrados'}` : 'Carregando produtos…'}
+          </p>
         </div>
       </section>
 
@@ -183,7 +195,11 @@ export default function Catalog() {
             </label>
           </div>
 
-          {results.length === 0 ? (
+          {error && !loaded ? (
+            <ErrorState error={error} onRetry={reload} />
+          ) : !loaded ? (
+            <GridSkeleton />
+          ) : results.length === 0 ? (
             <div className="empty">
               <PackageSearch size={44} />
               <h3>Nenhum produto com esses filtros</h3>
@@ -191,9 +207,19 @@ export default function Catalog() {
               <button className="btn primary" onClick={() => setParams({}, { replace: true })}>Limpar filtros</button>
             </div>
           ) : (
-            <div className="product-grid">
-              {results.map((p) => <ProductCard key={p.id} product={p} />)}
-            </div>
+            <>
+              {error && <ErrorState compact error={error} onRetry={reload} />}
+              <div className="product-grid" aria-busy={loading}>
+                {results.map((p) => <ProductCard key={p.id} product={p} />)}
+              </div>
+              {results.length < total && (
+                <div className="load-more">
+                  <button className="btn ghost" onClick={() => setPages((n) => n + 1)} disabled={loading}>
+                    {loading ? 'Carregando…' : `Mostrar mais produtos (${total - results.length})`}
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>
@@ -207,7 +233,7 @@ export default function Catalog() {
           </div>
           <div className="drawer-scroll">{filters}</div>
           <div className="drawer-foot">
-            <button className="btn primary block" onClick={() => setPanel(false)}>Ver {results.length} produtos</button>
+            <button className="btn primary block" onClick={() => setPanel(false)}>Ver {total} produtos</button>
           </div>
         </aside>
       </div>

@@ -8,6 +8,8 @@ import { useFavorites } from '../context/FavoritesContext';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
 import { brl, finalPrice } from '../utils/format';
+import { useProducts } from '../hooks/useProducts';
+import { normalize } from '../services/repository';
 
 export const NAV = [
   { to: '/', label: 'Início', end: true },
@@ -19,19 +21,28 @@ export const NAV = [
   { to: '/produtos?ofertas=1', label: 'Ofertas', match: (s) => s.includes('ofertas=1'), hot: true },
 ];
 
-const norm = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-
 function SearchOverlay({ onClose }) {
   const [q, setQ] = useState('');
-  const { visible, getCountry } = useStore();
+  const { countries, getCountry } = useStore();
   const nav = useNavigate();
   const input = useRef(null);
   useEffect(() => input.current?.focus(), []);
-  const results = useMemo(() => {
-    if (q.trim().length < 2) return [];
-    const t = norm(q);
-    return visible.filter((p) => norm(`${p.name} ${p.brand} ${getCountry(p.country)?.name}`).includes(t)).slice(0, 6);
-  }, [q, visible, getCountry]);
+
+  // Sugestões vêm do banco, depois de uma pausa na digitação.
+  const [term, setTerm] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setTerm(q.trim()), 250);
+    return () => clearTimeout(t);
+  }, [q]);
+  const query = useMemo(() => {
+    const t = normalize(term);
+    return {
+      q: term,
+      matchCountryIds: t ? countries.filter((c) => normalize(c.name).includes(t)).map((c) => c.id) : [],
+      pageSize: 6,
+    };
+  }, [term, countries]);
+  const { items: results, loaded, loading } = useProducts(query, { enabled: term.length >= 2 });
 
   const submit = (e) => {
     e.preventDefault();
@@ -49,7 +60,8 @@ function SearchOverlay({ onClose }) {
         </form>
         {q.trim().length >= 2 && (
           <div className="search-results">
-            {results.length === 0 && <p className="muted">Nenhum produto encontrado para “{q}”.</p>}
+            {(loading || !loaded) && results.length === 0 && <p className="muted" role="status">Buscando…</p>}
+            {loaded && !loading && results.length === 0 && <p className="muted">Nenhum produto encontrado para “{q}”.</p>}
             {results.map((p) => (
               <Link key={p.id} to={`/produto/${p.id}`} className="search-item" onClick={onClose}>
                 <ProductImage product={p} />
