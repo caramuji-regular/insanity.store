@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { X, Trash2, ShoppingBag, ArrowRight, Truck } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import ProductImage from './ProductImage';
+import { ErrorState } from './LoadState';
 import QtyStepper from './QtyStepper';
 import { brl } from '../utils/format';
 
@@ -24,7 +25,13 @@ export default function CartDrawer() {
           <h3><ShoppingBag size={20} /> Seu carrinho <span className="muted">({cart.count})</span></h3>
           <button className="icon-btn" onClick={() => cart.setOpen(false)} aria-label="Fechar carrinho"><X /></button>
         </div>
-        {cart.lines.length === 0 ? (
+        {cart.lines.length === 0 && cart.pendingCount > 0 ? (
+          <div className="drawer-empty">
+            {cart.checkError
+              ? <ErrorState compact error={cart.checkError} onRetry={cart.revalidate} />
+              : <p className="muted" role="status">Conferindo preços e estoque…</p>}
+          </div>
+        ) : cart.lines.length === 0 ? (
           <div className="drawer-empty">
             <div className="empty-icon"><ShoppingBag size={36} /></div>
             <p>Seu carrinho está vazio.</p>

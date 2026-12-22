@@ -1,20 +1,28 @@
+import { useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ShoppingBag, Trash2, ArrowRight, ShieldAlert } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import ProductImage from '../components/ProductImage';
 import QtyStepper from '../components/QtyStepper';
+import { ErrorState } from '../components/LoadState';
 import { brl } from '../utils/format';
 
 export default function CartPage() {
   const cart = useCart();
   const nav = useNavigate();
+  // Preço e estoque sempre conferidos no banco ao abrir o carrinho.
+  useEffect(() => { cart.revalidate(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       <section className="page-hero small">
         <div className="wrap"><span className="kicker">Compra</span><h1>Carrinho</h1><p className="muted">{cart.count} itens</p></div>
       </section>
       <div className="wrap section">
-        {cart.lines.length === 0 ? (
+        {cart.lines.length === 0 && cart.pendingCount > 0 ? (
+          cart.checkError
+            ? <ErrorState error={cart.checkError} onRetry={cart.revalidate} />
+            : <p className="muted center" role="status">Conferindo preços e estoque…</p>
+        ) : cart.lines.length === 0 ? (
           <div className="empty">
             <ShoppingBag size={44} />
             <h3>Seu carrinho está vazio</h3>

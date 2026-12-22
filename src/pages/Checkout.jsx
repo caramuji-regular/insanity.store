@@ -1,11 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, ChevronLeft, ArrowRight, ShieldAlert, Info, QrCode, CreditCard, Receipt, Store, Truck, Clock, ShoppingBag } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useStore } from '../context/StoreContext';
 import { useAuth } from '../context/AuthContext';
-import { PAYMENT_METHODS, createPayment } from '../services/paymentService';
+import { PAYMENT_METHODS } from '../services/paymentService';
 import ProductImage from '../components/ProductImage';
+import { ErrorState } from '../components/LoadState';
 import { brl } from '../utils/format';
 
 const STEPS = ['Identificação', 'Endereço', 'Frete', 'Pagamento', 'Revisão', 'Confirmação'];
@@ -45,6 +46,8 @@ export default function Checkout() {
     cep: '', street: '', number: '', complement: '', district: '', city: '', uf: 'RS',
     shipping: '', payment: '',
   });
+  // Preço e estoque conferidos no banco ao entrar no checkout.
+  useEffect(() => { cart.revalidate(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k) => (e) => setData((d) => ({ ...d, [k]: k === 'phone' ? maskPhone(e.target.value) : k === 'cep' ? maskCep(e.target.value) : e.target.value }));
 
   const ship = store.settings.shippingOptions.find((s) => s.id === data.shipping);
@@ -77,27 +80,21 @@ export default function Checkout() {
   const next = () => { if (validate(step)) { setStep((s) => s + 1); window.scrollTo({ top: 0, behavior: 'smooth' }); } };
   const back = () => { setErrors({}); setStep((s) => Math.max(0, s - 1)); };
 
-  const placeOrder = async () => {
-    const realCount = store.orders.filter((o) => !o.demo).length;
-    const order = {
-      id: `IS-${2001 + realCount}`,
-      createdAt: new Date().toISOString(),
-      customer: { name: data.name, email: data.email, phone: data.phone, birth: data.birth || undefined },
-      address: { cep: data.cep, street: data.street, number: data.number, complement: data.complement, district: data.district, city: data.city, uf: data.uf },
-      items: cart.lines.map((l) => ({ id: l.id, name: l.product.name, price: l.unit, qty: l.qty })),
-      shipping: { id: ship.id, name: ship.name, price: ship.price },
-      payment: data.payment,
-      status: 'aguardando',
-    };
-    store.createOrder(order);
-    const payment = await createPayment(order);
-    cart.clear();
-    setDone({ order, payment });
-    setStep(5);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  // Criar o pedido e cobrar entram na Etapa 4 (Edge Function create-order, que recalcula
+  // os preços no servidor) e na Etapa 5 (Mercado Pago). Até lá, nada é gravado.
+  const ORDERS_ENABLED = false;
 
   const summaryLines = useMemo(() => cart.lines, [cart.lines]);
+
+  if (cart.lines.length === 0 && cart.pendingCount > 0 && !done) {
+    return (
+      <div className="wrap section">
+        {cart.checkError
+          ? <ErrorState error={cart.checkError} onRetry={cart.revalidate} />
+          : <p className="muted center" role="status">Conferindo preços e estoque…</p>}
+      </div>
+    );
+  }
 
   if (cart.lines.length === 0 && !done) {
     return (
@@ -227,14 +224,14 @@ export default function Checkout() {
                     <div><small className="muted">Entrega</small><b>{ship?.name}</b><span>{ship?.days} · {ship?.price ? brl(ship.price) : 'Grátis'}</span><button className="link" onClick={() => setStep(2)}>Alterar</button></div>
                     <div><small className="muted">Pagamento</small><b>{PAYMENT_METHODS.find((p) => p.id === data.payment)?.name}</b><span>via Mercado Pago</span><button className="link" onClick={() => setStep(3)}>Alterar</button></div>
                   </div>
-                  <div className="notice info small"><Info size={16} /><span>Ao confirmar, o pedido será registrado como <b>Aguardando pagamento</b>. Nesta prévia nenhuma cobrança é realizada.</span></div>
+                  <div className="notice warn small"><Info size={16} /><span>A finalização de pedidos <b>ainda não está ativa</b>: nenhum pedido é registrado e nenhuma cobrança é feita. Ela entra junto com o pagamento pelo Mercado Pago.</span></div>
                 </>
               )}
 
               <div className="step-actions">
                 {step > 0 ? <button className="btn ghost" onClick={back}><ChevronLeft size={18} /> Voltar</button> : <Link to="/carrinho" className="btn ghost"><ChevronLeft size={18} /> Carrinho</Link>}
                 {step < 4 && <button className="btn primary" onClick={next}>Continuar <ArrowRight size={18} /></button>}
-                {step === 4 && <button className="btn primary lg" onClick={placeOrder}>Registrar pedido <Check size={18} /></button>}
+                {step === 4 && <button className="btn primary lg" disabled={!ORDERS_ENABLED} title="Disponível em breve">Registrar pedido <Check size={18} /></button>}
               </div>
             </div>
 
