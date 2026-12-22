@@ -1,15 +1,20 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, ChevronLeft, ArrowRight, ShieldAlert, Info, QrCode, CreditCard, Receipt, Store, Truck, Clock, ShoppingBag } from 'lucide-react';
+import { Check, ChevronLeft, ArrowRight, ShieldAlert, Info, QrCode, CreditCard, Receipt, Store, Truck, Clock, ShoppingBag, MapPin } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useStore } from '../context/StoreContext';
 import { useAuth } from '../context/AuthContext';
 import { PAYMENT_METHODS } from '../services/paymentService';
+import { orders, orderLink } from '../services/orders';
+import { account } from '../services/account';
+import { useQuery } from '../hooks/useQuery';
 import ProductImage from '../components/ProductImage';
 import { ErrorState } from '../components/LoadState';
 import { brl, UFS, maskPhone, maskCep, ageFrom } from '../utils/format';
 
-const STEPS = ['Identificação', 'Endereço', 'Frete', 'Pagamento', 'Revisão', 'Confirmação'];
+// Entrega vem antes do endereço: quem retira na loja pula o endereço.
+const STEPS = ['Identificação', 'Entrega', 'Endereço', 'Pagamento', 'Revisão', 'Confirmação'];
+const newKey = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 const PAY_ICONS = { pix: QrCode, cartao: CreditCard, boleto: Receipt };
 
 
@@ -26,15 +31,32 @@ function Field({ label, error, children, className = '' }) {
 export default function Checkout() {
   const cart = useCart();
   const store = useStore();
-  const { customer } = useAuth();
+  const auth = useAuth();
+  const { customer } = auth;
   const [step, setStep] = useState(0);
   const [errors, setErrors] = useState({});
   const [done, setDone] = useState(null);
   const [data, setData] = useState({
     name: customer?.name || '', email: customer?.email || '', phone: customer?.phone || '', birth: customer?.birthDate || '',
     cep: '', street: '', number: '', complement: '', district: '', city: '', uf: 'RS',
-    shipping: '', payment: '',
+    shipping: '', payment: '', privacy: false,
   });
+  const [sending, setSending] = useState(false);
+  const [orderErr, setOrderErr] = useState('');
+  // Chave do pedido: a mesma em novas tentativas após falha de rede (o servidor não duplica).
+  const keyRef = useRef(newKey());
+  const uid = auth.user?.id;
+  const saved = useQuery('addresses:' + uid, () => account.listAddresses(uid), { enabled: !!uid });
+  const savedList = saved.data || [];
+  const fillAddress = (a) => setData((d) => ({
+    ...d, cep: maskCep(a.cep), street: a.street, number: a.number, complement: a.complement,
+    district: a.district, city: a.city, uf: a.uf,
+  }));
+  // Endereço padrão já vem preenchido para quem tem conta.
+  useEffect(() => {
+    const def = savedList.find((a) => a.isDefault);
+    if (def) setData((d) => (d.cep ? d : { ...d, cep: maskCep(def.cep), street: def.street, number: def.number, complement: def.complement, district: def.district, city: def.city, uf: def.uf }));
+  }, [saved.data]); // eslint-disable-line react-hooks/exhaustive-deps
   // Cliente logado: completa os campos vazios quando o perfil chega do banco.
   useEffect(() => {
     if (!customer) return;
@@ -48,10 +70,12 @@ export default function Checkout() {
   }, [customer?.name, customer?.email, customer?.phone, customer?.birthDate]); // eslint-disable-line react-hooks/exhaustive-deps
   // Preço e estoque conferidos no banco ao entrar no checkout.
   useEffect(() => { cart.revalidate(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const set = (k) => (e) => setData((d) => ({ ...d, [k]: k === 'phone' ? maskPhone(e.target.value) : k === 'cep' ? maskCep(e.target.value) : e.target.value }));
+  const set = (k) => (e) => setData((d) => ({ ...d, [k]: e.target.type === 'checkbox' ? e.target.checked : k === 'phone' ? maskPhone(e.target.value) : k === 'cep' ? maskCep(e.target.value) : e.target.value }));
 
   const ship = store.settings.shippingOptions.find((s) => s.id === data.shipping);
+  const pickup = !!ship?.pickup;
   const total = cart.subtotal + (ship?.price || 0);
+  const policyVersion = store.settings.privacyPolicyVersion;
 
   const validate = (s) => {
     const e = {};
@@ -64,25 +88,54 @@ export default function Checkout() {
         else if (ageFrom(data.birth) < 18) e.birth = 'Venda de bebidas alcoólicas apenas para maiores de 18 anos';
       }
     }
-    if (s === 1) {
+    if (s === 1 && !data.shipping) e.shipping = 'Escolha uma forma de entrega';
+    if (s === 2 && !pickup) {
       if (data.cep.replace(/\D/g, '').length !== 8) e.cep = 'CEP com 8 dígitos';
       if (!data.street.trim()) e.street = 'Obrigatório';
       if (!data.number.trim()) e.number = 'Obrigatório';
-      if (!data.district.trim()) e.district = 'Obrigatório';
       if (!data.city.trim()) e.city = 'Obrigatório';
     }
-    if (s === 2 && !data.shipping) e.shipping = 'Escolha uma forma de entrega';
     if (s === 3 && !data.payment) e.payment = 'Escolha a forma de pagamento';
+    if (s === 4 && policyVersion && !data.privacy) e.privacy = 'É preciso aceitar a política de privacidade';
     setErrors(e);
     return Object.keys(e).length === 0;
   };
 
-  const next = () => { if (validate(step)) { setStep((s) => s + 1); window.scrollTo({ top: 0, behavior: 'smooth' }); } };
-  const back = () => { setErrors({}); setStep((s) => Math.max(0, s - 1)); };
+  const go = (s) => { setStep(s); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const next = () => { if (validate(step)) go(step === 1 && pickup ? 3 : step + 1); };
+  const back = () => { setErrors({}); setOrderErr(''); go(step === 3 && pickup ? 1 : Math.max(0, step - 1)); };
 
-  // Criar o pedido e cobrar entram na Etapa 4 (Edge Function create-order, que recalcula
-  // os preços no servidor) e na Etapa 5 (Mercado Pago). Até lá, nada é gravado.
-  const ORDERS_ENABLED = false;
+  // Registra o pedido no servidor: preços, frete e estoque são conferidos lá.
+  const placeOrder = async () => {
+    if (sending || !validate(4)) return;
+    setSending(true); setOrderErr('');
+    try {
+      const order = await orders.create({
+        idempotency_key: keyRef.current,
+        customer: { name: data.name, email: data.email, phone: data.phone, birth_date: cart.hasAdult ? data.birth : null },
+        shipping_option_id: data.shipping,
+        address: pickup ? null : {
+          cep: data.cep, street: data.street, number: data.number, complement: data.complement,
+          district: data.district, city: data.city, uf: data.uf,
+        },
+        payment_method: data.payment,
+        privacy_accepted: !!data.privacy,
+        items: cart.lines.map((l) => ({ product: l.id, quantity: l.qty })),
+      });
+      keyRef.current = newKey();
+      setDone({ order, lines: cart.lines, ship, pickup, payment: data.payment, email: data.email });
+      cart.clear();
+      go(5);
+    } catch (e) {
+      // Recusa do servidor: a próxima tentativa é um pedido novo. Falha de rede: mesma chave.
+      if (!e.retryable) keyRef.current = newKey();
+      setOrderErr(e.message);
+      if (['out_of_stock', 'product_unavailable'].includes(e.reason)) cart.revalidate();
+      if (e.reason === 'shipping_unavailable') go(1);
+    } finally {
+      setSending(false);
+    }
+  };
 
   const summaryLines = useMemo(() => cart.lines, [cart.lines]);
 
@@ -131,18 +184,19 @@ export default function Checkout() {
         {step === 5 && done ? (
           <div className="confirm card">
             <div className="confirm-icon"><Clock size={34} /></div>
-            <h2>Pedido {done.order.id} registrado</h2>
+            <h2>Pedido {done.order.code} registrado</h2>
             <p>Status: <span className="status tone-orange">Aguardando pagamento</span></p>
-            <div className="notice info"><Info size={18} /><span>Esta é uma prévia: <b>nenhum pagamento foi processado</b> e nenhuma cobrança foi feita. Na versão final, você seria direcionado ao Mercado Pago para pagar via {PAYMENT_METHODS.find((p) => p.id === done.order.payment)?.name}.</span></div>
+            <div className="notice info"><Info size={18} /><span>O pagamento online pelo Mercado Pago entra em breve. <b>Nenhuma cobrança foi feita.</b> Os produtos ficam reservados até {new Date(done.order.expires_at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}.</span></div>
             <div className="confirm-grid">
-              <div><small className="muted">Cliente</small><b>{done.order.customer.name}</b><span>{done.order.customer.email}</span></div>
-              <div><small className="muted">Entrega</small><b>{done.order.shipping.name}</b><span>{done.order.address.street}, {done.order.address.number} · {done.order.address.city}/{done.order.address.uf}</span></div>
-              <div><small className="muted">Total</small><b>{brl(done.order.items.reduce((s, i) => s + i.price * i.qty, 0) + done.order.shipping.price)}</b><span>{done.order.items.length} produtos</span></div>
+              <div><small className="muted">Contato</small><b>{data.name}</b><span>{done.email}</span></div>
+              <div><small className="muted">Entrega</small><b>{done.ship?.name}</b><span>{done.pickup ? 'Retirada na loja' : `${data.street}, ${data.number} · ${data.city}/${data.uf}`}</span></div>
+              <div><small className="muted">Total</small><b>{brl(Number(done.order.total))}</b><span>{PAYMENT_METHODS.find((p) => p.id === done.payment)?.name}</span></div>
             </div>
             <div className="row-gap center">
-              <Link to="/produtos" className="btn primary">Continuar comprando</Link>
-              <Link to="/admin/pedidos" className="btn ghost">Ver pedido no painel</Link>
+              <Link to={orderLink(done.order.code, done.order.access_token)} className="btn primary">Acompanhar pedido</Link>
+              {auth.user ? <Link to="/conta" className="btn ghost">Minha conta</Link> : <Link to="/produtos" className="btn ghost">Continuar comprando</Link>}
             </div>
+            {!auth.user && <p className="muted small">Guarde o link "Acompanhar pedido": é por ele que você vê o status sem ter conta.</p>}
           </div>
         ) : (
           <div className="checkout-layout">
@@ -162,9 +216,16 @@ export default function Checkout() {
                 </>
               )}
 
-              {step === 1 && (
+              {step === 2 && !pickup && (
                 <>
-                  <h2>2. Endereço de entrega</h2>
+                  <h2>3. Endereço de entrega</h2>
+                  {savedList.length > 0 && (
+                    <div className="chips saved-addr">
+                      {savedList.map((a) => (
+                        <button key={a.id} type="button" className="chip" onClick={() => fillAddress(a)}><MapPin size={14} /> {a.label || `${a.street}, ${a.number}`}</button>
+                      ))}
+                    </div>
+                  )}
                   <div className="form grid6">
                     <Field label="CEP" error={errors.cep} className="s2"><input id="co-cep" inputMode="numeric" value={data.cep} onChange={set('cep')} placeholder="00000-000" autoComplete="postal-code" /></Field>
                     <Field label="Rua / avenida" error={errors.street} className="s4"><input id="co-street" value={data.street} onChange={set('street')} autoComplete="address-line1" /></Field>
@@ -177,9 +238,9 @@ export default function Checkout() {
                 </>
               )}
 
-              {step === 2 && (
+              {step === 1 && (
                 <>
-                  <h2>3. Escolha de frete</h2>
+                  <h2>2. Entrega</h2>
                   <div className="options">
                     {store.settings.shippingOptions.map((s) => (
                       <label key={s.id} className={`option ${data.shipping === s.id ? 'on' : ''}`}>
@@ -191,7 +252,7 @@ export default function Checkout() {
                     ))}
                   </div>
                   {errors.shipping && <em className="err">{errors.shipping}</em>}
-                  <p className="small muted">Valores e prazos de entrega demonstrativos. Na versão final, o frete será calculado pelo CEP (ex.: Correios ou Melhor Envio).</p>
+                  <p className="small muted">Valores e prazos de entrega ainda demonstrativos. O frete por CEP (Correios ou Melhor Envio) entra na próxima fase.</p>
                 </>
               )}
 
@@ -220,18 +281,26 @@ export default function Checkout() {
                   <h2>5. Revisão do pedido</h2>
                   <div className="review">
                     <div><small className="muted">Cliente</small><b>{data.name}</b><span>{data.email} · {data.phone}</span><button className="link" onClick={() => setStep(0)}>Alterar</button></div>
-                    <div><small className="muted">Endereço</small><b>{data.street}, {data.number}{data.complement && ` — ${data.complement}`}</b><span>{data.district} · {data.city}/{data.uf} · {data.cep}</span><button className="link" onClick={() => setStep(1)}>Alterar</button></div>
-                    <div><small className="muted">Entrega</small><b>{ship?.name}</b><span>{ship?.days} · {ship?.price ? brl(ship.price) : 'Grátis'}</span><button className="link" onClick={() => setStep(2)}>Alterar</button></div>
+                    <div><small className="muted">Entrega</small><b>{ship?.name}</b><span>{ship?.days} · {ship?.price ? brl(ship.price) : 'Grátis'}</span><button className="link" onClick={() => setStep(1)}>Alterar</button></div>
+                    {!pickup && <div><small className="muted">Endereço</small><b>{data.street}, {data.number}{data.complement && ` — ${data.complement}`}</b><span>{data.district && `${data.district} · `}{data.city}/{data.uf} · {data.cep}</span><button className="link" onClick={() => setStep(2)}>Alterar</button></div>}
                     <div><small className="muted">Pagamento</small><b>{PAYMENT_METHODS.find((p) => p.id === data.payment)?.name}</b><span>via Mercado Pago</span><button className="link" onClick={() => setStep(3)}>Alterar</button></div>
                   </div>
-                  <div className="notice warn small"><Info size={16} /><span>A finalização de pedidos <b>ainda não está ativa</b>: nenhum pedido é registrado e nenhuma cobrança é feita. Ela entra junto com o pagamento pelo Mercado Pago.</span></div>
+                  {policyVersion && (
+                    <label className="check small">
+                      <input id="co-privacy" type="checkbox" checked={data.privacy} onChange={set('privacy')} />
+                      <span>Li e aceito a <Link to="/privacidade" target="_blank">política de privacidade</Link>.</span>
+                    </label>
+                  )}
+                  {errors.privacy && <em className="err">{errors.privacy}</em>}
+                  <div className="notice info small"><Info size={16} /><span>Ao registrar, os produtos ficam reservados e o pedido fica <b>aguardando pagamento</b>. O pagamento online pelo Mercado Pago entra em breve: <b>nenhuma cobrança é feita agora</b>.</span></div>
+                  {orderErr && <div className="notice warn small" role="alert"><ShieldAlert size={16} /><span>{orderErr}</span></div>}
                 </>
               )}
 
               <div className="step-actions">
                 {step > 0 ? <button className="btn ghost" onClick={back}><ChevronLeft size={18} /> Voltar</button> : <Link to="/carrinho" className="btn ghost"><ChevronLeft size={18} /> Carrinho</Link>}
                 {step < 4 && <button className="btn primary" onClick={next}>Continuar <ArrowRight size={18} /></button>}
-                {step === 4 && <button className="btn primary lg" disabled={!ORDERS_ENABLED} title="Disponível em breve">Registrar pedido <Check size={18} /></button>}
+                {step === 4 && <button className="btn primary lg" onClick={placeOrder} disabled={sending}>{sending ? 'Registrando…' : 'Registrar pedido'} <Check size={18} /></button>}
               </div>
             </div>
 

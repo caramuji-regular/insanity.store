@@ -5,7 +5,7 @@ import { check, db, DataError } from './repository';
 const PROFILE_FIELDS = 'id, full_name, phone, birth_date, privacy_policy_version, privacy_accepted_at, marketing_opt_in';
 const ADDRESS_FIELDS = 'id, label, recipient_name, cep, street, number, complement, district, city, uf, is_default';
 const ORDER_FIELDS =
-  'id, code, status, created_at, payment_method, shipping_name, is_pickup, subtotal, shipping_price, total, ' +
+  'id, code, access_token, status, created_at, payment_method, shipping_name, is_pickup, subtotal, shipping_price, total, ' +
   'ship_street, ship_number, ship_city, ship_uf, ' +
   'order_items(id, product_name, quantity, unit_price, line_total)';
 
@@ -48,6 +48,7 @@ const toAddress = (r) => ({
 const toOrder = (r) => ({
   id: r.id,
   code: r.code,
+  token: r.access_token,
   status: r.status,
   createdAt: r.created_at,
   payment: r.payment_method,

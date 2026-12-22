@@ -715,3 +715,13 @@ select { appearance: none; -webkit-appearance: none; background-image: url("data
   .acc-tabs { position: static; flex-direction: row; overflow-x: auto; scrollbar-width: none; }
   .acc-tabs button { flex: none; }
 }
+
+/* Etapa 4 · pedido */
+.order-page { display: flex; flex-direction: column; gap: 16px; }
+.order-page .sum-row { padding: 4px 0; }
+.order-h { display: flex; align-items: center; gap: 8px; font-size: 16px; margin-bottom: 12px; }
+.order-history { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; border-left: 2px solid var(--line2); padding-left: 16px; }
+.order-history li { display: flex; justify-content: space-between; gap: 12px; }
+.saved-addr { margin-bottom: 16px; flex: none; }
+.saved-addr .chip { display: inline-flex; align-items: center; gap: 6px; }
+.order-page .acc-order ul { margin-top: 0; padding-top: 0; border-top: 0; }

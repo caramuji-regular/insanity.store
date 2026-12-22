@@ -9,6 +9,7 @@ import { account } from '../services/account';
 import { ErrorState } from '../components/LoadState';
 import { PasswordField } from './Login';
 import { PAYMENT_METHODS } from '../services/paymentService';
+import { orderLink } from '../services/orders';
 import { brl, statusOf, UFS, maskPhone, maskCep } from '../utils/format';
 
 const TABS = [
@@ -55,7 +56,7 @@ function Orders({ uid }) {
               <small className="muted">
                 {o.shippingName}{o.address ? ` · ${o.address}` : ''} · {PAYMENT_METHODS.find((p) => p.id === o.payment)?.name || o.payment}
               </small>
-              <b>Total {brl(o.total)}</b>
+              <span className="row-gap"><b>Total {brl(o.total)}</b><Link to={orderLink(o.code, o.token)} className="link-arrow">Detalhes</Link></span>
             </footer>
           </article>
         );

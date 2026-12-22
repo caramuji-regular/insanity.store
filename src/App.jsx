@@ -16,6 +16,7 @@ import Checkout from './pages/Checkout';
 import Login from './pages/Login';
 import ResetPassword from './pages/ResetPassword';
 import Account from './pages/Account';
+import OrderPage from './pages/OrderPage';
 import InfoPage from './pages/InfoPage';
 import NotFound from './pages/NotFound';
 
@@ -56,6 +57,7 @@ export default function App() {
                     <Route path="entrar" element={<Login />} />
                     <Route path="redefinir-senha" element={<ResetPassword />} />
                     <Route path="conta" element={<Account />} />
+                    <Route path="pedido/:code" element={<OrderPage />} />
                     <Route path=":info" element={<InfoPage />} />
                     <Route path="*" element={<NotFound />} />
                   </Route>
