@@ -6,21 +6,37 @@ com lojas físicas em Canela e Igrejinha (RS).
 O projeto está saindo da prévia aprovada (dados no navegador) para o sistema real
 (Supabase + Mercado Pago), em etapas. Plano e situação de cada etapa: [docs/etapas.md](docs/etapas.md).
 
-> **Situação atual:** o site ainda é a prévia. Produtos, preços, estoques e pedidos são
-> **dados de demonstração** guardados no navegador, e o login do painel é de demonstração.
-> Não use como loja real. O banco de dados (Etapa 1) está pronto e testado, mas o site
-> ainda não está ligado a ele (Etapa 2).
+> **Situação atual (Etapa 2):** o site lê produtos, preços, estoque e configurações do
+> Supabase. Os produtos ainda são **dados de demonstração** (`is_demo`). Ainda não dá para
+> fechar pedidos (Etapa 4) nem pagar (Etapa 5), e o painel admin aguarda o login seguro
+> (Etapa 3). Não use como loja real.
 
 ## Rodar o site
+
+Crie o arquivo `.env.local` (fica fora do Git) com os dados públicos do projeto Supabase,
+em **Project Settings → API Keys** (use a chave *Publishable*, `sb_publishable_...`):
+
+```bash
+VITE_SUPABASE_URL=https://SEU-PROJETO.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+```
 
 ```bash
 npm install
 npm run dev            # desenvolvimento
 npm run build          # gera dist/ (hospedagem estática: Vercel, Netlify, etc.)
-npm run build:single   # gera dist-single/index.html (arquivo único para compartilhar a prévia)
+npm run build:single   # gera dist-single/index.html (arquivo único; precisa de internet para os dados)
 ```
 
-Painel administrativo da prévia: `/admin` (acesso de demonstração, removido na Etapa 3).
+Painel administrativo: `/admin` (por enquanto só mostra um aviso; volta na Etapa 3).
+
+## Publicar na Vercel
+
+1. Importe o repositório na Vercel (o `vercel.json` já define build, pasta `dist` e rotas).
+2. Em **Settings → Environment Variables**, crie `VITE_SUPABASE_URL` e
+   `VITE_SUPABASE_PUBLISHABLE_KEY` (Production e Preview).
+3. Nunca cadastre a chave `service_role` em variável `VITE_`: tudo que começa com `VITE_`
+   vai para o navegador.
 
 ## Estrutura
 
@@ -29,12 +45,13 @@ src/
   admin/       Dashboard, produtos (CRUD + fotos), pedidos, categorias e países, estoque, configurações
   assets/      Fotos de produtos (recortes do Instagram da loja)
   components/  Header, CartDrawer, ProductCard, ProductImage, Flag, Carousel, Footer...
-  context/     StoreContext (dados), CartContext (carrinho + verificação de idade), Favorites, Auth, Toast
-  data/        seed.js (dados de demonstração), images.js
-  hooks/       useLocalStorage, useReveal (animações de entrada)
+  context/     StoreContext (estrutura da loja), CartContext (carrinho conferido no banco + idade), Favorites, Auth, Toast
+  data/        images.js (fotos locais dos produtos de demonstração)
+  hooks/       useQuery e useProducts (dados do banco), useLocalStorage, useReveal
+  lib/         supabase.js (cliente com a chave publicável)
   layouts/     StoreLayout, AdminLayout (rota protegida)
   pages/       Home, Catálogo, Produto, Países, Favoritos, Carrinho, Checkout (6 etapas), Login, Institucionais
-  services/    storage.js, repository.js (ponto de troca para Supabase), paymentService.js (Mercado Pago)
+  services/    repository.js (consultas ao Supabase), storage.js (localStorage), paymentService.js (Mercado Pago)
   styles/      fonts.css, global.css, admin.css
 supabase/
   migrations/  Esquema do banco, regras de acesso (RLS), segurança e bucket de fotos

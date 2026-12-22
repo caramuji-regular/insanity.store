@@ -3,7 +3,7 @@
 | # | Etapa | Situação |
 |---|---|---|
 | 1 | Banco de dados e segurança | Pronta e aplicada no Supabase (projeto `insanity-store`, São Paulo) |
-| 2 | Camada de dados no front | Próxima (código-fonte da prévia já está no repositório) |
+| 2 | Camada de dados no front | Pronta, aguardando aprovação ([detalhes](etapa-2-front.md)) |
 | 3 | Autenticação | — |
 | 4 | Checkout e pedido | — |
 | 5 | Mercado Pago (Pix, cartão, boleto) e segurança do pagamento | — |
