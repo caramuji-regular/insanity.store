@@ -725,3 +725,8 @@ select { appearance: none; -webkit-appearance: none; background-image: url("data
 .saved-addr { margin-bottom: 16px; flex: none; }
 .saved-addr .chip { display: inline-flex; align-items: center; gap: 6px; }
 .order-page .acc-order ul { margin-top: 0; padding-top: 0; border-top: 0; }
+
+/* Etapa 5 · pagamento */
+.notice.ok { background: rgba(46, 204, 113, 0.1); border: 1px solid rgba(46, 204, 113, 0.35); color: #b8f5cf; }
+.pay-box { display: flex; flex-direction: column; gap: 14px; }
+.pay-box .btn { display: inline-flex; align-items: center; gap: 6px; }

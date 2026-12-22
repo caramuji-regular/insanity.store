@@ -46,7 +46,7 @@ export default function Footer() {
             <span><CreditCard size={16} /> Cartão</span>
             <span><Receipt size={16} /> Boleto</span>
           </div>
-          <p className="small muted">Pagamentos via Mercado Pago (integração prevista).</p>
+          <p className="small muted">Pagamento seguro pelo Mercado Pago.</p>
           <Link to="/entrega">Informações de entrega</Link>
           <Link to="/privacidade">Política de privacidade</Link>
           <Link to="/termos">Termos de uso</Link>

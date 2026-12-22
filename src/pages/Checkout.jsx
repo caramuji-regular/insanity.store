@@ -5,7 +5,7 @@ import { useCart } from '../context/CartContext';
 import { useStore } from '../context/StoreContext';
 import { useAuth } from '../context/AuthContext';
 import { PAYMENT_METHODS } from '../services/paymentService';
-import { orders, orderLink } from '../services/orders';
+import { orders, orderLink, lastOrder } from '../services/orders';
 import { account } from '../services/account';
 import { useQuery } from '../hooks/useQuery';
 import ProductImage from '../components/ProductImage';
@@ -43,6 +43,8 @@ export default function Checkout() {
   });
   const [sending, setSending] = useState(false);
   const [orderErr, setOrderErr] = useState('');
+  const [payErr, setPayErr] = useState('');
+  const [paying, setPaying] = useState(false);
   // Chave do pedido: a mesma em novas tentativas após falha de rede (o servidor não duplica).
   const keyRef = useRef(newKey());
   const uid = auth.user?.id;
@@ -123,9 +125,11 @@ export default function Checkout() {
         items: cart.lines.map((l) => ({ product: l.id, quantity: l.qty })),
       });
       keyRef.current = newKey();
+      lastOrder.save(order);
       setDone({ order, lines: cart.lines, ship, pickup, payment: data.payment, email: data.email });
       cart.clear();
       go(5);
+      await pay(order);
     } catch (e) {
       // Recusa do servidor: a próxima tentativa é um pedido novo. Falha de rede: mesma chave.
       if (!e.retryable) keyRef.current = newKey();
@@ -134,6 +138,18 @@ export default function Checkout() {
       if (e.reason === 'shipping_unavailable') go(1);
     } finally {
       setSending(false);
+    }
+  };
+
+  // Leva para a página de pagamento do Mercado Pago. Se não der, o pedido continua reservado
+  // e a confirmação mostra o botão para tentar de novo.
+  const pay = async (order) => {
+    setPaying(true); setPayErr('');
+    try {
+      window.location.assign(await orders.paymentUrl(order.code, order.access_token));
+    } catch (e) {
+      setPayErr(e.message);
+      setPaying(false);
     }
   };
 
@@ -150,6 +166,7 @@ export default function Checkout() {
   }
 
   if (cart.lines.length === 0 && !done) {
+    const recent = lastOrder.get();
     return (
       <div className="wrap section">
         <div className="empty">
@@ -157,6 +174,7 @@ export default function Checkout() {
           <h3>Seu carrinho está vazio</h3>
           <p className="muted">Adicione produtos para iniciar o checkout.</p>
           <Link to="/produtos" className="btn primary">Explorar produtos</Link>
+          {recent && <p className="muted small">Seu último pedido, {recent.code}, está aguardando pagamento? <Link to={orderLink(recent.code, recent.token)}>Ver pedido</Link></p>}
         </div>
       </div>
     );
@@ -186,14 +204,18 @@ export default function Checkout() {
             <div className="confirm-icon"><Clock size={34} /></div>
             <h2>Pedido {done.order.code} registrado</h2>
             <p>Status: <span className="status tone-orange">Aguardando pagamento</span></p>
-            <div className="notice info"><Info size={18} /><span>O pagamento online pelo Mercado Pago entra em breve. <b>Nenhuma cobrança foi feita.</b> Os produtos ficam reservados até {new Date(done.order.expires_at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}.</span></div>
+            {paying
+              ? <div className="notice info" role="status"><Info size={18} /><span>Abrindo o pagamento seguro do Mercado Pago…</span></div>
+              : <div className="notice info"><Info size={18} /><span>Os produtos ficam reservados até {new Date(done.order.expires_at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}. Depois disso, o pedido sem pagamento é cancelado.</span></div>}
+            {payErr && <div className="notice warn" role="alert"><ShieldAlert size={18} /><span>{payErr}</span></div>}
             <div className="confirm-grid">
               <div><small className="muted">Contato</small><b>{data.name}</b><span>{done.email}</span></div>
               <div><small className="muted">Entrega</small><b>{done.ship?.name}</b><span>{done.pickup ? 'Retirada na loja' : `${data.street}, ${data.number} · ${data.city}/${data.uf}`}</span></div>
               <div><small className="muted">Total</small><b>{brl(Number(done.order.total))}</b><span>{PAYMENT_METHODS.find((p) => p.id === done.payment)?.name}</span></div>
             </div>
             <div className="row-gap center">
-              <Link to={orderLink(done.order.code, done.order.access_token)} className="btn primary">Acompanhar pedido</Link>
+              {!paying && <button className="btn primary" onClick={() => pay(done.order)}>Pagar com Mercado Pago</button>}
+              <Link to={orderLink(done.order.code, done.order.access_token)} className="btn ghost">Acompanhar pedido</Link>
               {auth.user ? <Link to="/conta" className="btn ghost">Minha conta</Link> : <Link to="/produtos" className="btn ghost">Continuar comprando</Link>}
             </div>
             {!auth.user && <p className="muted small">Guarde o link "Acompanhar pedido": é por ele que você vê o status sem ter conta.</p>}
@@ -292,7 +314,7 @@ export default function Checkout() {
                     </label>
                   )}
                   {errors.privacy && <em className="err">{errors.privacy}</em>}
-                  <div className="notice info small"><Info size={16} /><span>Ao registrar, os produtos ficam reservados e o pedido fica <b>aguardando pagamento</b>. O pagamento online pelo Mercado Pago entra em breve: <b>nenhuma cobrança é feita agora</b>.</span></div>
+                  <div className="notice info small"><Info size={16} /><span>Ao registrar, os produtos ficam reservados e você vai para a <b>página segura do Mercado Pago</b> para pagar. Os dados do cartão são digitados lá, nunca no nosso site.</span></div>
                   {orderErr && <div className="notice warn small" role="alert"><ShieldAlert size={16} /><span>{orderErr}</span></div>}
                 </>
               )}

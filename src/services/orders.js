@@ -1,6 +1,8 @@
-// Pedidos: criação (Edge Function create-order) e acompanhamento pelo link.
+// Pedidos: criação (Edge Function create-order), pagamento (order-payment, Mercado Pago)
+// e acompanhamento pelo link.
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { db, DataError } from './repository';
+import { storage } from './storage';
 
 const num = (v) => (v == null ? v : Number(v));
 
@@ -14,6 +16,12 @@ const REASONS = {
   session_expired: 'Sua sessão expirou. Entre de novo na sua conta e finalize a compra.',
   idempotency_conflict: 'Não foi possível registrar o pedido. Recarregue a página e tente de novo.',
   invalid_payload: 'Confira os dados informados e tente de novo.',
+  network: 'Sem conexão com o servidor. Verifique sua internet e tente de novo.',
+  payment_not_configured: 'O pagamento online ainda não está ativo. Seu pedido está registrado e os produtos reservados; a loja vai entrar em contato.',
+  payment_unavailable: 'Não conseguimos abrir o Mercado Pago agora. Tente de novo em instantes; seu pedido continua reservado.',
+  order_not_payable: 'Este pedido não está mais aguardando pagamento.',
+  order_expired: 'O prazo para pagar este pedido terminou. Faça um novo pedido.',
+  order_not_found: 'Pedido não encontrado.',
 };
 
 export class OrderError extends Error {
@@ -25,6 +33,19 @@ export class OrderError extends Error {
     // Falha de rede: pode tentar de novo com a MESMA chave (não duplica o pedido).
     this.retryable = retryable;
   }
+}
+
+async function callPayment(action, code, token) {
+  const { data, error } = await db().functions.invoke('order-payment', { body: { action, code, token } });
+  if (!error) return data;
+  if (error instanceof FunctionsHttpError) {
+    let body = {};
+    try { body = await error.context.json(); } catch { /* corpo vazio */ }
+    console.error('[pagamento]', error.context.status, body.error);
+    throw new OrderError(body.error || 'payment_unavailable', body.status, error.context.status >= 500);
+  }
+  console.error('[pagamento] rede:', error);
+  throw new OrderError('network', null, true);
 }
 
 export const orders = {
@@ -40,6 +61,16 @@ export const orders = {
     }
     console.error('[pedido] rede:', error);
     throw new OrderError('network', null, true);
+  },
+
+  /** Endereço da página de pagamento do Mercado Pago para este pedido. */
+  async paymentUrl(code, token) {
+    return (await callPayment('checkout', code, token)).url;
+  },
+
+  /** Consulta o Mercado Pago e atualiza o status (volta do pagamento antes do aviso chegar). */
+  async syncPayment(code, token) {
+    return (await callPayment('sync', code, token)).status;
   },
 
   /** Acompanhamento pelo link (código + token), com ou sem conta. */
@@ -73,3 +104,14 @@ export const orders = {
 
 /** Endereço do acompanhamento do pedido (guardar: é o acesso de quem comprou sem conta). */
 export const orderLink = (code, token) => `/pedido/${encodeURIComponent(code)}?t=${encodeURIComponent(token)}`;
+
+/** Último pedido feito neste aparelho: para voltar a ele se a pessoa sair do Mercado Pago. */
+export const lastOrder = {
+  save: (o) => storage.set('lastOrder', { code: o.code, token: o.access_token, expiresAt: o.expires_at }),
+  get() {
+    const o = storage.get('lastOrder', null);
+    if (!o?.code || !o?.token || (o.expiresAt && new Date(o.expiresAt) < new Date())) return null;
+    return o;
+  },
+  clear: () => storage.remove('lastOrder'),
+};
