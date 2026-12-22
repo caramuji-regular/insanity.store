@@ -1,4 +1,4 @@
-import { HashRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, HashRouter, Routes, Route } from 'react-router-dom';
 import { StoreProvider } from './context/StoreContext';
 import { ToastProvider } from './context/ToastContext';
 import { CartProvider } from './context/CartContext';
@@ -25,7 +25,11 @@ import AdminTaxonomy from './admin/AdminTaxonomy';
 import AdminStock from './admin/AdminStock';
 import AdminSettings from './admin/AdminSettings';
 
-// HashRouter: funciona em qualquer hospedagem estática sem configurar rewrites.
+// Site publicado: BrowserRouter (endereços limpos, ex.: /produtos). A hospedagem precisa
+// devolver index.html para qualquer rota (ver vercel.json).
+// Arquivo único (build:single), aberto direto do computador: HashRouter.
+const Router = import.meta.env.MODE === 'single' ? HashRouter : BrowserRouter;
+
 export default function App() {
   return (
     <ToastProvider>
@@ -33,7 +37,7 @@ export default function App() {
         <AuthProvider>
           <FavoritesProvider>
             <CartProvider>
-              <HashRouter>
+              <Router>
                 <Routes>
                   <Route element={<StoreLayout />}>
                     <Route index element={<Home />} />
@@ -59,7 +63,7 @@ export default function App() {
                     <Route path="configuracoes" element={<AdminSettings />} />
                   </Route>
                 </Routes>
-              </HashRouter>
+              </Router>
             </CartProvider>
           </FavoritesProvider>
         </AuthProvider>

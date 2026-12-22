@@ -20,7 +20,7 @@ npm run build          # gera dist/ (hospedagem estática: Vercel, Netlify, etc.
 npm run build:single   # gera dist-single/index.html (arquivo único para compartilhar a prévia)
 ```
 
-Painel administrativo da prévia: `#/admin` (acesso de demonstração, removido na Etapa 3).
+Painel administrativo da prévia: `/admin` (acesso de demonstração, removido na Etapa 3).
 
 ## Estrutura
 
