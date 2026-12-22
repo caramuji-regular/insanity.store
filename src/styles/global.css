@@ -682,3 +682,9 @@ select { appearance: none; -webkit-appearance: none; background-image: url("data
   .pcard-foot { flex-direction: column; align-items: stretch; }
   .add-btn { width: 100%; }
 }
+
+/* Etapa 2 · estados de carregamento (dados do Supabase) */
+.pcard-skeleton { aspect-ratio: 3 / 4.6; border-radius: var(--r); background: var(--surface2); animation: pulse 1.4s ease-in-out infinite; }
+.load-more { display: flex; justify-content: center; margin-top: 28px; }
+.boot-state { min-height: 60vh; display: grid; place-items: center; padding: 40px 20px; }
+.notice .link { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }

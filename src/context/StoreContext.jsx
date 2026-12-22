@@ -1,88 +1,91 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { repository } from '../services/repository';
-import { GROUPS } from '../data/seed';
+import { ErrorState } from '../components/LoadState';
+
+// Dados da loja vindos do Supabase.
+//
+// Carregado uma vez ao abrir o site: grupos, categorias, países, configurações
+// e opções de entrega (estrutura pequena, usada em todas as páginas).
+// Produtos não ficam todos na memória: cada página consulta o que precisa
+// (ver services/repository.js), com filtros e paginação no banco.
+//
+// Os produtos já buscados ficam num cache por id, para o carrinho e os
+// cartões encontrarem preço, estoque e foto sem nova consulta.
 
 const StoreContext = createContext(null);
 
-export function StoreProvider({ children }) {
-  const [db, setDb] = useState(() => repository.loadAll());
+const EMPTY_SETTINGS = { sellsAlcohol: false, lowStockThreshold: 5, shippingOptions: [] };
 
-  // Atualiza uma coleção e persiste
-  const update = useCallback((collection, fn) => {
-    setDb((prev) => {
-      const next = typeof fn === 'function' ? fn(prev[collection]) : fn;
-      repository.save(collection, next);
-      return { ...prev, [collection]: next };
+export function StoreProvider({ children }) {
+  const [base, setBase] = useState(null);
+  const [error, setError] = useState(null);
+  const [known, setKnown] = useState({}); // slug → produto já carregado
+
+  const loadBase = useCallback(async (fresh = false) => {
+    setError(null);
+    try {
+      setBase(await repository.loadBase({ fresh }));
+    } catch (e) {
+      setError(e);
+    }
+  }, []);
+
+  useEffect(() => { loadBase(); }, [loadBase]);
+
+  /** Guarda produtos recém-buscados para getProduct(). */
+  const remember = useCallback((products) => {
+    if (!products?.length) return;
+    setKnown((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const p of products) {
+        if (prev[p.id] !== p) { next[p.id] = p; changed = true; }
+      }
+      return changed ? next : prev;
     });
   }, []);
 
   const api = useMemo(() => {
-    const { products, categories, countries, orders, settings } = db;
+    const categories = base?.categories || [];
+    const countries = base?.countries || [];
     const catMap = Object.fromEntries(categories.map((c) => [c.id, c]));
     const countryMap = Object.fromEntries(countries.map((c) => [c.id, c]));
-    const isAdult = (p) => !!(p.adult || catMap[p.category]?.adult);
-    const groupOf = (p) => catMap[p.category]?.group;
-    const visible = products.filter((p) => p.active && (settings.sellsAlcohol || !isAdult(p)));
+    const settings = base
+      ? { ...EMPTY_SETTINGS, ...base.settings, shippingOptions: base.shippingOptions }
+      : EMPTY_SETTINGS;
 
     return {
-      ...db,
-      groups: GROUPS,
-      visible,
-      isAdult,
-      groupOf,
-      getProduct: (id) => products.find((p) => p.id === id),
+      ready: !!base,
+      error,
+      reload: () => loadBase(true),
+      groups: base?.groups || [],
+      categories,
+      countries,
+      settings,
+      shippingOptions: base?.shippingOptions || [],
+      isAdult: (p) => !!(p.adult || catMap[p.category]?.adult),
+      groupOf: (p) => catMap[p.category]?.group,
       getCategory: (id) => catMap[id],
       getCountry: (id) => countryMap[id],
-
-      saveProduct: (p) =>
-        update('products', (list) =>
-          list.some((x) => x.id === p.id) ? list.map((x) => (x.id === p.id ? p : x)) : [p, ...list]
-        ),
-      deleteProduct: (id) => update('products', (list) => list.filter((x) => x.id !== id)),
-      setStock: (id, stock) =>
-        update('products', (list) => list.map((x) => (x.id === id ? { ...x, stock: Math.max(0, stock) } : x))),
-      toggleActive: (id) =>
-        update('products', (list) => list.map((x) => (x.id === id ? { ...x, active: !x.active } : x))),
-
-      saveCategory: (c, oldId) =>
-        update('categories', (list) =>
-          oldId ? list.map((x) => (x.id === oldId ? c : x)) : [...list, c]
-        ),
-      deleteCategory: (id) => update('categories', (list) => list.filter((x) => x.id !== id)),
-      saveCountry: (c, oldId) =>
-        update('countries', (list) => (oldId ? list.map((x) => (x.id === oldId ? c : x)) : [...list, c])),
-      deleteCountry: (id) => update('countries', (list) => list.filter((x) => x.id !== id)),
-
-      createOrder: (order) => {
-        update('orders', (list) => [order, ...list]);
-        // Reserva o estoque dos itens do pedido
-        update('products', (list) =>
-          list.map((p) => {
-            const it = order.items.find((i) => i.id === p.id);
-            return it ? { ...p, stock: Math.max(0, p.stock - it.qty), sold: (p.sold || 0) + it.qty } : p;
-          })
-        );
-      },
-      setOrderStatus: (id, status) => {
-        const order = orders.find((o) => o.id === id);
-        update('orders', (list) => list.map((o) => (o.id === id ? { ...o, status } : o)));
-        // Pedido real cancelado devolve o estoque reservado
-        if (order && !order.demo && status === 'cancelado' && order.status !== 'cancelado') {
-          update('products', (list) =>
-            list.map((p) => {
-              const it = order.items.find((i) => i.id === p.id);
-              return it ? { ...p, stock: p.stock + it.qty } : p;
-            })
-          );
-        }
-      },
-      saveSettings: (s) => update('settings', (prev) => ({ ...prev, ...s })),
-      resetDemo: () => {
-        repository.reset();
-        setDb(repository.loadAll());
-      },
+      getProduct: (id) => known[id],
+      remember,
     };
-  }, [db, update]);
+  }, [base, error, known, loadBase, remember]);
+
+  // Sem a estrutura da loja nada funciona: mostra carregamento ou erro em tela cheia.
+  if (!base) {
+    return (
+      <StoreContext.Provider value={api}>
+        <div className="boot-state">
+          {error ? (
+            <ErrorState error={error} onRetry={() => loadBase(true)} />
+          ) : (
+            <span className="muted" role="status">Carregando a loja…</span>
+          )}
+        </div>
+      </StoreContext.Provider>
+    );
+  }
 
   return <StoreContext.Provider value={api}>{children}</StoreContext.Provider>;
 }
