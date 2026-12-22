@@ -6,11 +6,13 @@ com lojas físicas em Canela e Igrejinha (RS).
 O projeto está saindo da prévia aprovada (dados no navegador) para o sistema real
 (Supabase + Mercado Pago), em etapas. Plano e situação de cada etapa: [docs/etapas.md](docs/etapas.md).
 
-> **Situação atual (Etapa 3):** o site lê produtos, preços, estoque e configurações do
-> Supabase, e clientes já criam conta, entram e usam "Minha conta". O painel admin tem login
-> real com verificação em duas etapas, mas as telas de gestão voltam na Etapa 8. Os produtos
-> ainda são **dados de demonstração** (`is_demo`). Ainda não dá para fechar pedidos (Etapa 4)
-> nem pagar (Etapa 5). Não use como loja real.
+> **Situação atual (Etapa 4):** o site lê produtos, preços, estoque e configurações do
+> Supabase; clientes criam conta e usam "Minha conta"; o checkout **registra pedidos de
+> verdade** pelo servidor (preço e frete recalculados no banco, estoque reservado, pedido
+> expira sem pagamento). Ainda **não há cobrança** (Mercado Pago entra na Etapa 5) e o frete
+> é por tabela fixa (Etapa 6). O painel admin tem login real com verificação em duas etapas;
+> as telas de gestão voltam na Etapa 8. Produtos ainda são **dados de demonstração**
+> (`is_demo`). Não use como loja real.
 
 ## Rodar o site
 
@@ -52,11 +54,12 @@ src/
   hooks/       useQuery e useProducts (dados do banco), useLocalStorage, useReveal
   lib/         supabase.js (cliente com a chave publicável)
   layouts/     StoreLayout, AdminLayout (rota protegida)
-  pages/       Home, Catálogo, Produto, Países, Favoritos, Carrinho, Checkout (6 etapas), Login, Minha conta, Nova senha, Institucionais
-  services/    repository.js (catálogo), account.js (perfil, endereços, pedidos do cliente), storage.js, paymentService.js
+  pages/       Home, Catálogo, Produto, Países, Favoritos, Carrinho, Checkout (6 etapas), Acompanhar pedido, Login, Minha conta, Nova senha, Institucionais
+  services/    repository.js (catálogo), account.js (perfil, endereços, pedidos do cliente), orders.js (criar e acompanhar pedido), storage.js, paymentService.js
   styles/      fonts.css, global.css, admin.css
 supabase/
   migrations/  Esquema do banco, regras de acesso (RLS), segurança e bucket de fotos
+  functions/   Edge Functions (create-order: única porta para criar pedidos)
   seed.sql     Estrutura da loja + dados de demonstração (is_demo = true)
   scripts/     remove-demo.sql: apaga os dados de demonstração antes de abrir ao público
 tests/db/      Testes do banco (regras de dados, permissões e gatilhos)
