@@ -688,3 +688,30 @@ select { appearance: none; -webkit-appearance: none; background-image: url("data
 .load-more { display: flex; justify-content: center; margin-top: 28px; }
 .boot-state { min-height: 60vh; display: grid; place-items: center; padding: 40px 20px; }
 .notice .link { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+
+/* Etapa 3 · login e Minha conta */
+.pass-field input { padding-right: 52px; }
+.pass-field .icon-btn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); }
+.auth-card .seg button { flex: 1; }
+.auth-card .link-arrow { justify-self: center; }
+.acc-layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 28px; align-items: start; }
+.acc-tabs { display: flex; flex-direction: column; gap: 6px; position: sticky; top: calc(var(--header-h) + 16px); }
+.acc-tabs button { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 14px; border-radius: 12px; border: 1px solid transparent; color: var(--muted); font-weight: 700; text-align: left; }
+.acc-tabs button:hover { color: #fff; background: var(--surface2); }
+.acc-tabs button.on { color: #fff; background: var(--surface2); border-color: var(--line2); }
+.acc-tabs button.on svg { color: var(--purple2); }
+.acc-body { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.acc-orders, .acc-addresses { display: flex; flex-direction: column; gap: 14px; align-items: stretch; }
+.acc-addresses > .btn { align-self: flex-start; }
+.acc-order header, .acc-order footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.acc-order header > div { display: flex; flex-direction: column; gap: 2px; }
+.acc-order ul { list-style: none; margin: 14px 0; padding: 12px 0; border-block: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; font-size: 14.5px; }
+.acc-order li { display: flex; justify-content: space-between; gap: 12px; }
+.acc-address { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
+.acc-address > div:first-child { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.acc-narrow { max-width: 480px; }
+@media (max-width: 860px) {
+  .acc-layout { grid-template-columns: 1fr; }
+  .acc-tabs { position: static; flex-direction: row; overflow-x: auto; scrollbar-width: none; }
+  .acc-tabs button { flex: none; }
+}

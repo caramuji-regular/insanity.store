@@ -7,22 +7,11 @@ import { useAuth } from '../context/AuthContext';
 import { PAYMENT_METHODS } from '../services/paymentService';
 import ProductImage from '../components/ProductImage';
 import { ErrorState } from '../components/LoadState';
-import { brl } from '../utils/format';
+import { brl, UFS, maskPhone, maskCep, ageFrom } from '../utils/format';
 
 const STEPS = ['Identificação', 'Endereço', 'Frete', 'Pagamento', 'Revisão', 'Confirmação'];
 const PAY_ICONS = { pix: QrCode, cartao: CreditCard, boleto: Receipt };
-const UFS = 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS SC SE SP TO'.split(' ');
 
-const maskPhone = (v) => v.replace(/\D/g, '').slice(0, 11).replace(/^(\d{2})(\d)/, '($1) $2').replace(/(\d{5})(\d{1,4})$/, '$1-$2');
-const maskCep = (v) => v.replace(/\D/g, '').slice(0, 8).replace(/^(\d{5})(\d)/, '$1-$2');
-const ageFrom = (iso) => {
-  if (!iso) return 0;
-  const b = new Date(iso + 'T12:00:00');
-  const n = new Date();
-  let a = n.getFullYear() - b.getFullYear();
-  if (n.getMonth() < b.getMonth() || (n.getMonth() === b.getMonth() && n.getDate() < b.getDate())) a--;
-  return a;
-};
 
 function Field({ label, error, children, className = '' }) {
   return (
@@ -42,10 +31,21 @@ export default function Checkout() {
   const [errors, setErrors] = useState({});
   const [done, setDone] = useState(null);
   const [data, setData] = useState({
-    name: customer?.name || '', email: customer?.email || '', phone: '', birth: '',
+    name: customer?.name || '', email: customer?.email || '', phone: customer?.phone || '', birth: customer?.birthDate || '',
     cep: '', street: '', number: '', complement: '', district: '', city: '', uf: 'RS',
     shipping: '', payment: '',
   });
+  // Cliente logado: completa os campos vazios quando o perfil chega do banco.
+  useEffect(() => {
+    if (!customer) return;
+    setData((d) => ({
+      ...d,
+      name: d.name || customer.name || '',
+      email: d.email || customer.email || '',
+      phone: d.phone || maskPhone(customer.phone || ''),
+      birth: d.birth || customer.birthDate || '',
+    }));
+  }, [customer?.name, customer?.email, customer?.phone, customer?.birthDate]); // eslint-disable-line react-hooks/exhaustive-deps
   // Preço e estoque conferidos no banco ao entrar no checkout.
   useEffect(() => { cart.revalidate(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k) => (e) => setData((d) => ({ ...d, [k]: k === 'phone' ? maskPhone(e.target.value) : k === 'cep' ? maskCep(e.target.value) : e.target.value }));

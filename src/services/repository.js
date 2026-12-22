@@ -6,8 +6,8 @@
 // rodam no banco. As regras de acesso (RLS) escondem o que o visitante não
 // pode ver (produtos inativos e, com a venda de álcool desligada, os +18).
 //
-// Escrita (pedidos, painel admin) não passa por aqui nesta etapa:
-// pedidos são criados no servidor (Etapa 4) e o painel volta na Etapa 3/8.
+// Conta do cliente (perfil, endereços, pedidos): services/account.js.
+// Pedidos são criados no servidor (Etapa 4); o painel grava no banco na Etapa 8.
 import { supabase, supabaseConfigured, productImageUrl } from '../lib/supabase';
 import { IMAGES } from '../data/images';
 
@@ -29,7 +29,7 @@ export class DataError extends Error {
   }
 }
 
-function check({ data, error, count }, what) {
+export function check({ data, error, count }, what) {
   if (error) {
     // Detalhe técnico fica no console; a pessoa vê uma mensagem simples.
     console.error(`[dados] ${what}:`, error);
@@ -38,7 +38,7 @@ function check({ data, error, count }, what) {
   return { data, count };
 }
 
-function db() {
+export function db() {
   if (!supabaseConfigured) {
     throw new DataError('A loja ainda não está conectada ao banco de dados (configuração ausente).');
   }
@@ -115,6 +115,7 @@ const toSettings = (s) => ({
   website: s.website,
   storesText: s.stores_text,
   about: s.about,
+  privacyPolicyVersion: s.privacy_policy_version || '',
 });
 
 const toShipping = (o) => ({

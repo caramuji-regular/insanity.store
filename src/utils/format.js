@@ -23,3 +23,17 @@ export const statusOf = (id) => ORDER_STATUS.find((s) => s.id === id) || ORDER_S
 
 export const orderTotal = (o) =>
   o.items.reduce((s, i) => s + i.price * i.qty, 0) + (o.shipping?.price || 0);
+
+// Formulários (checkout e Minha conta)
+export const UFS = 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS SC SE SP TO'.split(' ');
+
+export const maskPhone = (v) => v.replace(/\D/g, '').slice(0, 11).replace(/^(\d{2})(\d)/, '($1) $2').replace(/(\d{5})(\d{1,4})$/, '$1-$2');
+export const maskCep = (v) => v.replace(/\D/g, '').slice(0, 8).replace(/^(\d{5})(\d)/, '$1-$2');
+export const ageFrom = (iso) => {
+  if (!iso) return 0;
+  const b = new Date(iso + 'T12:00:00');
+  const n = new Date();
+  let a = n.getFullYear() - b.getFullYear();
+  if (n.getMonth() < b.getMonth() || (n.getMonth() === b.getMonth() && n.getDate() < b.getDate())) a--;
+  return a;
+};

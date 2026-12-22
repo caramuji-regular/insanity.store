@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, HashRouter, Routes, Route } from 'react-router-dom';
 import { StoreProvider } from './context/StoreContext';
 import { ToastProvider } from './context/ToastContext';
@@ -5,7 +6,6 @@ import { CartProvider } from './context/CartContext';
 import { FavoritesProvider } from './context/FavoritesContext';
 import { AuthProvider } from './context/AuthContext';
 import StoreLayout from './layouts/StoreLayout';
-import AdminLayout from './layouts/AdminLayout';
 import Home from './pages/Home';
 import Catalog from './pages/Catalog';
 import ProductPage from './pages/ProductPage';
@@ -14,16 +14,21 @@ import Favorites from './pages/Favorites';
 import CartPage from './pages/CartPage';
 import Checkout from './pages/Checkout';
 import Login from './pages/Login';
+import ResetPassword from './pages/ResetPassword';
+import Account from './pages/Account';
 import InfoPage from './pages/InfoPage';
 import NotFound from './pages/NotFound';
-import AdminLogin from './admin/AdminLogin';
-import Dashboard from './admin/Dashboard';
-import AdminProducts from './admin/AdminProducts';
-import ProductForm from './admin/ProductForm';
-import AdminOrders from './admin/AdminOrders';
-import AdminTaxonomy from './admin/AdminTaxonomy';
-import AdminStock from './admin/AdminStock';
-import AdminSettings from './admin/AdminSettings';
+
+// Painel admin: carregado só quando alguém abre /admin (clientes não baixam esse código).
+const AdminLayout = lazy(() => import('./layouts/AdminLayout'));
+const AdminLogin = lazy(() => import('./admin/AdminLogin'));
+const Dashboard = lazy(() => import('./admin/Dashboard'));
+const AdminProducts = lazy(() => import('./admin/AdminProducts'));
+const ProductForm = lazy(() => import('./admin/ProductForm'));
+const AdminOrders = lazy(() => import('./admin/AdminOrders'));
+const AdminTaxonomy = lazy(() => import('./admin/AdminTaxonomy'));
+const AdminStock = lazy(() => import('./admin/AdminStock'));
+const AdminSettings = lazy(() => import('./admin/AdminSettings'));
 
 // Site publicado: BrowserRouter (endereços limpos, ex.: /produtos). A hospedagem precisa
 // devolver index.html para qualquer rota (ver vercel.json).
@@ -38,6 +43,7 @@ export default function App() {
           <FavoritesProvider>
             <CartProvider>
               <Router>
+                <Suspense fallback={<div className="boot-state"><span className="muted" role="status">Carregando…</span></div>}>
                 <Routes>
                   <Route element={<StoreLayout />}>
                     <Route index element={<Home />} />
@@ -48,6 +54,8 @@ export default function App() {
                     <Route path="carrinho" element={<CartPage />} />
                     <Route path="checkout" element={<Checkout />} />
                     <Route path="entrar" element={<Login />} />
+                    <Route path="redefinir-senha" element={<ResetPassword />} />
+                    <Route path="conta" element={<Account />} />
                     <Route path=":info" element={<InfoPage />} />
                     <Route path="*" element={<NotFound />} />
                   </Route>
@@ -63,6 +71,7 @@ export default function App() {
                     <Route path="configuracoes" element={<AdminSettings />} />
                   </Route>
                 </Routes>
+                </Suspense>
               </Router>
             </CartProvider>
           </FavoritesProvider>

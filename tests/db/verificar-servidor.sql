@@ -93,7 +93,18 @@ begin
   execute 'reset role'; insert into _sec values (16, 'cliente não grava pedido direto no banco', '42501', v); execute 'set local role authenticated';
 
   select public.is_admin()::text into v;
-  execute 'reset role'; insert into _sec values (17, 'cliente comum não é admin', 'false', v);
+  execute 'reset role'; insert into _sec values (17, 'cliente comum não é admin', 'false', v); execute 'set local role authenticated';
+
+  begin
+    update public.customers set privacy_accepted_at = '2000-01-01' where id = '00000000-0000-4000-8000-000000000001';
+    v := 'sem bloqueio';
+  exception when others then v := sqlstate; end;
+  execute 'reset role'; insert into _sec values (18, 'cliente não grava a data do aceite LGPD à mão', '42501', v);
+
+  ---------------- Estrutura ----------------
+  select count(*)::text into v from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname = 'public' and p.prosecdef and p.proname in ('is_admin', 'alcohol_sales_enabled', 'category_is_adult');
+  insert into _sec values (19, 'funções privilegiadas fora do schema exposto pela API', '0', v);
 end $$;
 
 select n, teste, esperado, obtido,

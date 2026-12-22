@@ -93,7 +93,8 @@ function SearchOverlay({ onClose }) {
 export default function Header() {
   const cart = useCart();
   const fav = useFavorites();
-  const { customer } = useAuth();
+  const auth = useAuth();
+  const accountLabel = auth.user ? auth.firstName || 'Minha conta' : 'Entrar';
   const loc = useLocation();
   const [menu, setMenu] = useState(false);
   const [search, setSearch] = useState(false);
@@ -146,8 +147,8 @@ export default function Header() {
               <ShoppingBag />
               {cart.count > 0 && <span className="dot-count">{cart.count}</span>}
             </button>
-            <Link to="/entrar" className="login-btn hide-sm">
-              <User size={18} /> {customer ? customer.name.split(' ')[0] : 'Entrar'}
+            <Link to={auth.user ? '/conta' : '/entrar'} className="login-btn hide-sm">
+              <User size={18} /> {accountLabel}
             </Link>
           </div>
         </div>
@@ -167,7 +168,7 @@ export default function Header() {
               </Link>
             ))}
             <Link to="/favoritos" className="mm-link">Favoritos <Heart size={18} /></Link>
-            <Link to="/entrar" className="mm-link">{customer ? `Olá, ${customer.name.split(' ')[0]}` : 'Entrar / Cadastrar'} <User size={18} /></Link>
+            <Link to={auth.user ? '/conta' : '/entrar'} className="mm-link">{auth.user ? 'Minha conta' : 'Entrar / Cadastrar'} <User size={18} /></Link>
           </nav>
         </aside>
       </div>
