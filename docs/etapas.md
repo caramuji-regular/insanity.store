@@ -4,7 +4,7 @@
 |---|---|---|
 | 1 | Banco de dados e segurança | Pronta e aplicada no Supabase (projeto `insanity-store`, São Paulo) |
 | 2 | Camada de dados no front | Aprovada ([detalhes](etapa-2-front.md)) |
-| 3 | Autenticação (clientes, Minha conta, painel com MFA) | Em andamento (branch `etapa-3-em-andamento`) |
+| 3 | Autenticação (clientes, Minha conta, painel com MFA) | Pronta, aguardando aprovação ([detalhes](etapa-3-contas.md)) |
 | 4 | Checkout e pedido | — |
 | 5 | Mercado Pago (Pix, cartão, boleto) e segurança do pagamento | — |
 | 6 | Frete (peso e dimensões, Melhor Envio/Correios, ViaCEP) | — |

@@ -6,10 +6,11 @@ com lojas físicas em Canela e Igrejinha (RS).
 O projeto está saindo da prévia aprovada (dados no navegador) para o sistema real
 (Supabase + Mercado Pago), em etapas. Plano e situação de cada etapa: [docs/etapas.md](docs/etapas.md).
 
-> **Situação atual (Etapa 2):** o site lê produtos, preços, estoque e configurações do
-> Supabase. Os produtos ainda são **dados de demonstração** (`is_demo`). Ainda não dá para
-> fechar pedidos (Etapa 4) nem pagar (Etapa 5), e o painel admin aguarda o login seguro
-> (Etapa 3). Não use como loja real.
+> **Situação atual (Etapa 3):** o site lê produtos, preços, estoque e configurações do
+> Supabase, e clientes já criam conta, entram e usam "Minha conta". O painel admin tem login
+> real com verificação em duas etapas, mas as telas de gestão voltam na Etapa 8. Os produtos
+> ainda são **dados de demonstração** (`is_demo`). Ainda não dá para fechar pedidos (Etapa 4)
+> nem pagar (Etapa 5). Não use como loja real.
 
 ## Rodar o site
 
@@ -28,7 +29,8 @@ npm run build          # gera dist/ (hospedagem estática: Vercel, Netlify, etc.
 npm run build:single   # gera dist-single/index.html (arquivo único; precisa de internet para os dados)
 ```
 
-Painel administrativo: `/admin` (por enquanto só mostra um aviso; volta na Etapa 3).
+Área do cliente: `/entrar` e `/conta`. Painel administrativo: `/admin` (login com e-mail,
+senha e código do app autenticador; as telas de gestão voltam na Etapa 8).
 
 ## Publicar na Vercel
 
@@ -50,8 +52,8 @@ src/
   hooks/       useQuery e useProducts (dados do banco), useLocalStorage, useReveal
   lib/         supabase.js (cliente com a chave publicável)
   layouts/     StoreLayout, AdminLayout (rota protegida)
-  pages/       Home, Catálogo, Produto, Países, Favoritos, Carrinho, Checkout (6 etapas), Login, Institucionais
-  services/    repository.js (consultas ao Supabase), storage.js (localStorage), paymentService.js (Mercado Pago)
+  pages/       Home, Catálogo, Produto, Países, Favoritos, Carrinho, Checkout (6 etapas), Login, Minha conta, Nova senha, Institucionais
+  services/    repository.js (catálogo), account.js (perfil, endereços, pedidos do cliente), storage.js, paymentService.js
   styles/      fonts.css, global.css, admin.css
 supabase/
   migrations/  Esquema do banco, regras de acesso (RLS), segurança e bucket de fotos
@@ -95,14 +97,21 @@ npm run test:db
    ligado, senha mínima 8 com letras e números) e **Authentication → Multi-Factor** (TOTP ligado).
 3. Envie as fotos de demonstração: copie `.env.example` para `.env`, preencha e rode
    `npm run seed:images`.
-4. Crie o primeiro admin: cadastre-se pelo painel (Authentication → Users → Add user) e,
-   no SQL Editor, rode:
+4. Configure o login em **Authentication → URL Configuration**: *Site URL* com o endereço
+   da loja e, em *Redirect URLs*, `https://SEU-DOMINIO/**` e `http://localhost:5173/**`
+   (links de confirmação de e-mail e de nova senha). Para clientes receberem esses e-mails,
+   configure um SMTP próprio em **Authentication → Emails → SMTP** (ex.: Resend): o envio
+   padrão do Supabase só entrega para membros da equipe do projeto.
+5. Crie o primeiro admin: crie a conta pelo site (`/entrar` → Criar conta) e, no SQL Editor, rode:
    ```sql
    insert into public.user_roles (user_id, role)
    select id, 'admin' from auth.users where email = 'EMAIL_DO_ADMIN';
    ```
-   O papel admin só vale com verificação em duas etapas (aplicativo autenticador): sem ela,
-   a conta funciona como cliente comum. O cadastro do autenticador entra no painel (Etapa 3).
+   O papel admin só vale com verificação em duas etapas: no primeiro acesso a `/admin`, o site
+   mostra um QR code para cadastrar o app autenticador (Google Authenticator, Authy etc.).
+   Sem o código do app, a conta funciona como cliente comum, mesmo com a senha certa.
+   Se o celular for perdido, apague o fator em **Authentication → Users → (usuário) → MFA**
+   e cadastre de novo no próximo acesso.
 
 ## Segredos
 
