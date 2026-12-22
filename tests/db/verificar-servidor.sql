@@ -114,6 +114,15 @@ begin
   insert into _sec values (22, 'ninguém de fora dispara a expiração', 'false',
     (has_function_privilege('anon', 'public.expire_orders()', 'execute')
      or has_function_privilege('authenticated', 'public.expire_orders()', 'execute'))::text);
+
+  ---------------- Etapa 5 · pagamentos ----------------
+  insert into _sec values (23, 'ninguém de fora aplica pagamento', 'false',
+    (has_function_privilege('anon', 'public.apply_payment(text,jsonb)', 'execute')
+     or has_function_privilege('authenticated', 'public.apply_payment(text,jsonb)', 'execute'))::text);
+  insert into _sec values (24, 'visitante não lê pagamentos', 'false',
+    has_table_privilege('anon', 'public.payments', 'select')::text);
+  insert into _sec values (25, 'tabela de pagamentos com RLS ligado', 'true',
+    (select relrowsecurity from pg_class where oid = 'public.payments'::regclass)::text);
 end $$;
 
 select n, teste, esperado, obtido,
