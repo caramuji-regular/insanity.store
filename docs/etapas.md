@@ -35,6 +35,21 @@
 | **Política de privacidade** | Texto e página na Etapa 9. O banco já guarda a versão aceita e a data (Etapa 1). O texto final precisa ser revisado pelo advogado ou contador da loja. |
 | **Segurança e LGPD** | Etapa 1: dados pessoais só visíveis ao próprio cliente e ao admin (RLS testado); aceite da política e consentimento de marketing separados; exclusão de conta apaga perfil e endereços. Etapa 9: banner de cookies, página "excluir minha conta" e política publicada. |
 
+## Acessos do painel (Etapa 8)
+
+Duas pessoas, cada uma com login próprio e verificação em duas etapas obrigatória.
+As regras ficam **no banco** (não só na tela): mesmo chamando a API direto, o funcionário
+não passa do que está liberado.
+
+| O que | Dono (`admin`) | Funcionário (`catalogo`) |
+|---|---|---|
+| Cadastrar e editar produtos (nome, fotos, descrição, país, categoria, ativo) | Sim | Sim |
+| Preço e promoção | Sim | Não *(suposição; confirmar)* |
+| Estoque | Sim | Sim, com registro de quem alterou *(suposição; confirmar)* |
+| Categorias e países | Sim | Sim *(confirmado)* |
+| Pedidos, clientes, pagamentos | Sim | Não *(suposição; dá para liberar "ver e marcar envio" depois)* |
+| Configurações da loja e acessos do painel | Sim | Não |
+
 ## Informações que dependem do dono
 
 - CNPJ, razão social e endereço de envio (origem do frete) — Etapa 6
