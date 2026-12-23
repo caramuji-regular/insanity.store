@@ -69,7 +69,7 @@ export function clearCache() {
 
 const num = (v) => (v == null ? null : Number(v));
 
-function imageRef(path) {
+export function imageRef(path) {
   // Fotos de demonstração já vêm no site (src/assets/products): usa a cópia local.
   const m = /^demo\/([a-z0-9-]+)\.jpg$/.exec(path);
   if (m && IMAGES[m[1]]) return `img:${m[1]}`;

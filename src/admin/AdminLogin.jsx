@@ -47,7 +47,7 @@ export default function AdminLogin() {
   if (!auth.ready || (user && !admin.checked)) {
     return <div className="admin-login"><div className="card login-card"><p className="muted" role="status">Carregando…</p></div></div>;
   }
-  if (auth.isAdmin) return <Navigate to={next} replace />;
+  if (auth.isStaff) return <Navigate to={next} replace />;
 
   const run = async (fn) => {
     setErr(''); setBusy(true);
@@ -70,7 +70,7 @@ export default function AdminLogin() {
   if (!user) {
     body = (
       <form className="form" onSubmit={(e) => { e.preventDefault(); run(() => auth.signIn(email, pass)); }}>
-        <p className="muted">Entre com a conta de administrador da loja.</p>
+        <p className="muted">Entre com a conta do dono ou da equipe da loja.</p>
         <label className="field"><span>E-mail</span><input id="adm-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required /></label>
         <PasswordField id="adm-pass" label="Senha" value={pass} onChange={(e) => setPass(e.target.value)} autoComplete="current-password" />
         {err && <em className="err" role="alert">{err}</em>}

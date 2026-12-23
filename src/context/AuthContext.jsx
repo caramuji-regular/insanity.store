@@ -10,7 +10,9 @@ import { account } from '../services/account';
 
 const AuthCtx = createContext(null);
 
-const ADMIN_NONE = { checked: false, role: false, verified: false, aal: null };
+// role: a conta tem acesso ao painel (dono ou funcionário). staff: papel já verificado
+// pelo banco nesta sessão ('admin' = dono, 'catalogo' = funcionário do catálogo).
+const ADMIN_NONE = { checked: false, role: false, verified: false, staff: null, aal: null };
 
 /** Mensagens simples para os erros mais comuns do Auth. */
 export function authMessage(error) {
@@ -97,13 +99,13 @@ export function AuthProvider({ children }) {
       supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
     ]);
     if (error) console.error('[auth] papéis:', error);
-    const role = (roles || []).some((r) => r.role === 'admin');
-    let verified = false;
+    const role = (roles || []).some((r) => r.role === 'admin' || r.role === 'catalogo');
+    let staff = null;
     if (role && level?.currentLevel === 'aal2') {
-      const { data } = await supabase.rpc('is_admin');
-      verified = data === true;
+      const { data } = await supabase.rpc('staff_role');
+      staff = data === 'admin' || data === 'catalogo' ? data : null;
     }
-    setAdmin({ checked: true, role, verified, aal: level?.currentLevel || null });
+    setAdmin({ checked: true, role, verified: !!staff, staff, aal: level?.currentLevel || null });
   }, [uid]);
 
   useEffect(() => {
@@ -172,7 +174,10 @@ export function AuthProvider({ children }) {
 
       // ── Administrador ──
       admin,
-      isAdmin: admin.verified,
+      // Dono (tudo) e equipe (dono ou funcionário do catálogo), conferidos no banco.
+      isAdmin: admin.staff === 'admin',
+      isStaff: !!admin.staff,
+      staffRole: admin.staff,
       recheckAdmin: checkAdmin,
 
       mfaFactors,

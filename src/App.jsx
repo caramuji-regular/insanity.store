@@ -30,6 +30,8 @@ const AdminOrders = lazy(() => import('./admin/AdminOrders'));
 const AdminTaxonomy = lazy(() => import('./admin/AdminTaxonomy'));
 const AdminStock = lazy(() => import('./admin/AdminStock'));
 const AdminSettings = lazy(() => import('./admin/AdminSettings'));
+const AdminStaff = lazy(() => import('./admin/AdminStaff'));
+const AdminHistory = lazy(() => import('./admin/AdminHistory'));
 
 // Site publicado: BrowserRouter (endereços limpos, ex.: /produtos). A hospedagem precisa
 // devolver index.html para qualquer rota (ver vercel.json).
@@ -71,6 +73,8 @@ export default function App() {
                     <Route path="catalogo" element={<AdminTaxonomy />} />
                     <Route path="estoque" element={<AdminStock />} />
                     <Route path="configuracoes" element={<AdminSettings />} />
+                    <Route path="equipe" element={<AdminStaff />} />
+                    <Route path="historico" element={<AdminHistory />} />
                   </Route>
                 </Routes>
                 </Suspense>
