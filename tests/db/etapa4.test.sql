@@ -141,7 +141,8 @@ rollback;
 -- Mercadoria já enviada: cancelar não devolve estoque sozinho.
 begin;
 select public.create_order(null, pg_temp.pay('k-enviado-1'));
-update public.orders set status = 'enviado' where idempotency_key = 'k-enviado-1';
+update public.orders set status = 'aprovado' where idempotency_key = 'k-enviado-1';
+update public.orders set tracking_code = 'BR123456789', status = 'enviado' where idempotency_key = 'k-enviado-1';
 update public.orders set status = 'cancelado' where idempotency_key = 'k-enviado-1';
 select tests.ok((select stock from public.products where slug = 'pocky-morango') = 38,
   'cancelar pedido já enviado não devolve estoque automaticamente');

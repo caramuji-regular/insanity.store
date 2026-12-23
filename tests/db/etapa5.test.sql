@@ -109,9 +109,9 @@ rollback;
 begin;
 select pg_temp.novo_pedido('pag-envio-01') as code \gset
 select public.apply_payment(:'code', pg_temp.pg('5001', 'approved'));
-update public.orders set status = 'enviado' where code = :'code';
+update public.orders set received_by = 'Cliente Pagamento', status = 'entregue' where code = :'code';
 select tests.ok((public.apply_payment(:'code', pg_temp.pg('5001', 'charged_back')) ->> 'result') = 'estorno_apos_envio',
-  'contestação depois do envio: pedido marcado para a loja');
+  'contestação depois da entrega: pedido marcado para a loja');
 rollback;
 
 -- Dados inválidos.

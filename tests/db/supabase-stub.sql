@@ -23,6 +23,14 @@ create table auth.users (
   created_at         timestamptz not null default now()
 );
 
+-- Fatores de verificação em duas etapas (subconjunto do Supabase Auth).
+create table auth.mfa_factors (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null references auth.users (id) on delete cascade,
+  status     text not null default 'verified',
+  created_at timestamptz not null default now()
+);
+
 create function auth.uid()
 returns uuid
 language sql

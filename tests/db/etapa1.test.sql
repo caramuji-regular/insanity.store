@@ -113,7 +113,8 @@ select tests.throws($$insert into public.addresses (customer_id, cep, street, nu
 select tests.ok(tests.affected($$update public.customers set phone = '51911111111', marketing_opt_in = true returning 1$$) = 1, 'cliente: atualiza o próprio perfil e o aceite de ofertas');
 select tests.ok(tests.affected($$update public.customers set phone = '0' where id = 'bbbbbbbb-0000-4000-8000-00000000000b' returning 1$$) = 0, 'cliente: não altera perfil de outro');
 select tests.throws($$insert into public.orders (customer_id, payment_method, contact_name, contact_email, contact_phone, shipping_name, is_pickup, subtotal, total) values (auth.uid(), 'pix', 'A', 'a@exemplo.com', '1', 'Retirada', true, 0.01, 0.01)$$, '42501', 'cliente: não cria pedido direto no banco');
-select tests.ok(tests.affected($$update public.orders set status = 'aprovado' returning 1$$) = 0, 'cliente: não muda status do próprio pedido');
+select tests.throws($$update public.orders set status = 'aprovado'$$, '42501', 'cliente: não muda status do próprio pedido');
+select tests.throws($$select public.admin_set_order_status(id, 'aprovado', 'tentativa') from public.orders$$, '42501', 'cliente: não usa a função de status do dono');
 select tests.ok(tests.affected($$update public.products set price = 0.01 returning 1$$) = 0, 'cliente: não altera produtos');
 select tests.throws($$insert into public.user_roles (user_id, role) values (auth.uid(), 'admin')$$, '42501', 'cliente: não se promove a admin');
 select tests.ok(not public.is_admin(), 'cliente: is_admin() = falso');
@@ -125,12 +126,12 @@ select tests.ok(public.is_admin(), 'admin: is_admin() = verdadeiro');
 select tests.ok((select count(*) from public.orders) = 7, 'admin: vê todos os pedidos');
 select tests.ok((select count(*) from public.products) = 31, 'admin: vê todos os produtos, inclusive ocultos');
 select tests.ok((select count(*) from public.customers) = 3, 'admin: vê todos os clientes');
-select tests.ok(tests.affected($$update public.orders set status = 'aprovado' where code = 'IS-1042' returning 1$$) = 1, 'admin: muda status');
+select tests.ok((select public.admin_set_order_status(id, 'aprovado', 'Pix recebido no balcão') ->> 'status' from public.orders where code = 'IS-1042') = 'aprovado', 'admin: muda status (com observação)');
 select tests.ok((select source = 'admin' and changed_by = 'cccccccc-0000-4000-8000-00000000000c' and from_status = 'aguardando'
   from public.order_status_history h join public.orders o on o.id = h.order_id
   where o.code = 'IS-1042' and h.to_status = 'aprovado'), 'admin: mudança gravada no histórico com autor');
 select tests.ok((select units_sold from public.products where slug = 'toxic-waste-nuclear') = 2, 'vendidos: pedido aprovado passa a contar');
-select tests.ok(tests.affected($$update public.orders set status = 'cancelado' where code = 'IS-1042' returning 1$$) = 1, 'admin: cancela pedido');
+select tests.ok((select public.admin_set_order_status(id, 'cancelado', 'Cliente desistiu') ->> 'status' from public.orders where code = 'IS-1042') = 'cancelado', 'admin: cancela pedido (com motivo)');
 select tests.ok((select units_sold from public.products where slug = 'toxic-waste-nuclear') = 0, 'vendidos: pedido cancelado deixa de contar');
 select tests.ok(tests.affected($$update public.settings set sells_alcohol = true returning 1$$) = 1, 'admin: altera configurações');
 select tests.ok(tests.affected($$insert into storage.objects (bucket_id, name) values ('product-images', 'produtos/x.jpg') returning 1$$) = 1, 'admin: envia foto');
@@ -139,9 +140,9 @@ select tests.throws($$insert into storage.objects (bucket_id, name) values ('out
 -- ── Origem informada pelo servidor (webhook) ─────────────────────────
 select tests.as_superuser();
 select set_config('app.status_source', 'webhook', true), set_config('app.status_note', 'pagamento 123', true);
-update public.orders set status = 'aprovado' where code = 'IS-1040';
+update public.orders set status = 'preparacao' where code = 'IS-1041';
 select tests.ok((select source = 'webhook' and note = 'pagamento 123' from public.order_status_history h join public.orders o on o.id = h.order_id
-  where o.code = 'IS-1040' and h.to_status = 'aprovado'), 'webhook: origem e nota gravadas no histórico');
+  where o.code = 'IS-1041' and h.to_status = 'preparacao'), 'servidor: origem e nota gravadas no histórico');
 
 -- ── Exclusão de conta (LGPD) ─────────────────────────────────────────
 delete from auth.users where id = :cliente_a;
