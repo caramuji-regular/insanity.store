@@ -597,7 +597,7 @@ begin
         'revenue_30d', coalesce(sum(total) filter (where paid_at >= now() - interval '30 days' and status <> 'cancelado'), 0)
       ) from public.orders where not is_demo
     ) || jsonb_build_object('daily', (
-      select coalesce(jsonb_agg(jsonb_build_object('day', d.day, 'total', coalesce(s.total, 0), 'count', coalesce(s.n, 0)) order by d.day), '[]'::jsonb)
+      select coalesce(jsonb_agg(jsonb_build_object('day', d.day::date, 'total', coalesce(s.total, 0), 'count', coalesce(s.n, 0)) order by d.day), '[]'::jsonb)
       from generate_series((now() at time zone 'America/Sao_Paulo')::date - 13,
                            (now() at time zone 'America/Sao_Paulo')::date, interval '1 day') as d(day)
       left join (
