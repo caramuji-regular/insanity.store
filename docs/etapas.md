@@ -6,7 +6,7 @@
 | 2 | Camada de dados no front | Aprovada ([detalhes](etapa-2-front.md)) |
 | 3 | Autenticação (clientes, Minha conta, painel com MFA) | Aprovada ([detalhes](etapa-3-contas.md)) |
 | 4 | Checkout e pedido | Aprovada ([detalhes](etapa-4-pedidos.md)) |
-| 5 | Mercado Pago (Pix, cartão, boleto) e segurança do pagamento | Código pronto e publicado; falta o teste com as chaves de teste do Mercado Pago ([detalhes](etapa-5-pagamentos.md)) |
+| 5 | Mercado Pago (Pix, cartão, boleto) e segurança do pagamento | Pausada: código pronto e publicado; aguardando o cliente fornecer a conta do Mercado Pago para cadastrar as chaves e testar ([detalhes](etapa-5-pagamentos.md)) |
 | 6 | Frete (peso e dimensões, Melhor Envio/Correios, ViaCEP) | — |
 | 7 | Bebidas alcoólicas (se o dono confirmar) | — |
 | 8 | Painel administrativo real | — |
