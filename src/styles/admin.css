@@ -216,13 +216,14 @@
 .day-bar i { display: block; width: 100%; min-height: 2px; border-radius: 6px 6px 2px 2px; background: linear-gradient(180deg, var(--purple, #8b5cf6), var(--blue, #2f7bff)); }
 .day-bar small { font-size: 11px; color: var(--muted); }
 
-/* Resumo para contestação: só aparece na impressão. */
+/* Resumo para contestação: só aparece na impressão (fica direto no <body>). */
 .evidence { display: none; }
 @media print {
-  body * { visibility: hidden !important; }
-  .evidence, .evidence * { visibility: visible !important; }
-  .evidence { display: block !important; position: absolute; inset: 0 auto auto 0; width: 100%; padding: 24px; background: #fff; color: #000; font: 12pt/1.5 Arial, sans-serif; }
-  .evidence h1 { font-size: 18pt; margin: 0 0 4px; text-transform: none; }
-  .evidence h2 { font-size: 13pt; margin: 16px 0 4px; border-bottom: 1px solid #999; }
+  html, body { background: #fff !important; }
+  body > *:not(.evidence) { display: none !important; }
+  .evidence { display: block !important; padding: 0; color: #000; font: 11pt/1.5 Arial, sans-serif; }
+  .evidence h1 { font: bold 16pt Arial, sans-serif; margin: 0 0 4px; text-transform: none; letter-spacing: 0; }
+  .evidence h2 { font: bold 12pt Arial, sans-serif; margin: 14px 0 4px; border-bottom: 1px solid #999; text-transform: none; letter-spacing: 0; }
   .evidence p, .evidence li { margin: 2px 0; }
+  .evidence ul { padding-left: 18px; }
 }

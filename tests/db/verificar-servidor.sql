@@ -123,6 +123,27 @@ begin
     has_table_privilege('anon', 'public.payments', 'select')::text);
   insert into _sec values (25, 'tabela de pagamentos com RLS ligado', 'true',
     (select relrowsecurity from pg_class where oid = 'public.payments'::regclass)::text);
+
+  ---------------- Etapa 8 · painel ----------------
+  insert into _sec values (26, 'API não altera valor nem status do pedido', 'false',
+    (has_column_privilege('authenticated', 'public.orders', 'total', 'update')
+     or has_column_privilege('authenticated', 'public.orders', 'status', 'update')
+     or has_table_privilege('authenticated', 'public.orders', 'insert'))::text);
+  insert into _sec values (27, 'API não grava itens nem histórico de pedidos', 'false',
+    (has_table_privilege('authenticated', 'public.order_items', 'update')
+     or has_table_privilege('authenticated', 'public.order_status_history', 'insert'))::text);
+  insert into _sec values (28, 'papéis só mudam pelas funções do dono', 'false',
+    has_table_privilege('authenticated', 'public.user_roles', 'insert')::text);
+  insert into _sec values (29, 'visitante não chama funções do painel', 'false',
+    (has_function_privilege('anon', 'public.admin_set_order_status(uuid,public.order_status,text,text,text,text)', 'execute')
+     or has_function_privilege('anon', 'public.admin_set_role(text,text)', 'execute')
+     or has_function_privilege('anon', 'public.admin_dashboard()', 'execute'))::text);
+  insert into _sec values (30, 'comprovantes de entrega em local privado', 'false',
+    (select public from storage.buckets where id = 'delivery-proofs')::text);
+  insert into _sec values (31, 'registro de alterações com RLS ligado', 'true',
+    (select relrowsecurity from pg_class where oid = 'public.audit_log'::regclass)::text);
+  insert into _sec values (32, 'regras do funcionário e ordem dos status ativas', '3',
+    (select count(*) from pg_trigger where tgname in ('products_guard_staff', 'categories_guard_staff', 'orders_status_flow') and not tgisinternal)::text);
 end $$;
 
 select n, teste, esperado, obtido,

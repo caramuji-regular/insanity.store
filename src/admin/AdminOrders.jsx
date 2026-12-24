@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import { Search, X, MapPin, User, CreditCard, Truck, Package, AlertTriangle, History, FileCheck, Printer, Upload, Save } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 import { PAYMENT_METHODS } from '../services/paymentService';
-import { ORDER_STATUS, brl, fmtDate, statusOf } from '../utils/format';
+import { ORDER_STATUS, brl, fmtDate, fmtDateTime, statusOf } from '../utils/format';
 import { orders as api, ISSUE_TEXT } from '../services/admin';
 import { useAdminData, AdminLoad } from './useAdmin';
 import { OwnerOnly } from '../layouts/AdminLayout';
@@ -219,7 +220,7 @@ function OrderDetail({ o, onChanged }) {
 
       <div className="od-status">
         <span className={`status tone-${st.tone}`}>{st.name}</span>
-        {o.expires_at && o.status === 'aguardando' && <small className="muted">Expira em {fmtDate(o.expires_at)} se não for pago</small>}
+        {o.expires_at && o.status === 'aguardando' && <small className="muted">Expira em {fmtDateTime(o.expires_at)} se não for pago</small>}
       </div>
 
       {steps.length > 0 && (
@@ -267,7 +268,7 @@ function OrderDetail({ o, onChanged }) {
       </div>
       <div className="od-block two">
         <div><h4><Truck size={16} /> Entrega</h4><span>{o.shipping_name}</span></div>
-        <div><h4><CreditCard size={16} /> Pagamento</h4><span>{payName(o.payment_method)}</span>{o.paid_at && <small className="muted">Pago em {fmtDate(o.paid_at)}</small>}</div>
+        <div><h4><CreditCard size={16} /> Pagamento</h4><span>{payName(o.payment_method)}</span>{o.paid_at && <small className="muted">Pago em {fmtDateTime(o.paid_at)}</small>}</div>
       </div>
       <div className="od-block">
         <h4><Package size={16} /> Produtos</h4>
@@ -298,8 +299,8 @@ function OrderDetail({ o, onChanged }) {
           <button type="button" className="btn ghost sm" onClick={() => window.print()}><Printer size={15} /> Resumo para contestação</button>
         </div>
         {proof && <small className="muted">O link do comprovante vale por 10 minutos.</small>}
-        {o.shipped_at && <small className="muted block">Enviado em {fmtDate(o.shipped_at)}</small>}
-        {o.delivered_at && <small className="muted block">Entregue em {fmtDate(o.delivered_at)}</small>}
+        {o.shipped_at && <small className="muted block">Enviado em {fmtDateTime(o.shipped_at)}</small>}
+        {o.delivered_at && <small className="muted block">Entregue em {fmtDateTime(o.delivered_at)}</small>}
       </div>
 
       {o.payments?.length > 0 && (
@@ -319,7 +320,7 @@ function OrderDetail({ o, onChanged }) {
         <ol className="od-history">
           {o.history.map((h) => (
             <li key={h.id}>
-              <b>{statusOf(h.to_status).name}</b> <small className="muted">· {fmtDate(h.created_at)} · {SOURCE[h.source] || h.source}</small>
+              <b>{statusOf(h.to_status).name}</b> <small className="muted">· {fmtDateTime(h.created_at)} · {SOURCE[h.source] || h.source}</small>
               {h.note && <span className="block small">{h.note}</span>}
             </li>
           ))}
@@ -332,32 +333,37 @@ function OrderDetail({ o, onChanged }) {
 }
 
 // Resumo impresso (ou salvo em PDF pelo navegador) para responder a uma contestação.
+// Fica direto no <body> (portal) para a impressão sair numa página limpa.
+const addressLine = (o) => [`${o.ship_street}, ${o.ship_number}${o.ship_complement ? ` — ${o.ship_complement}` : ''}`,
+  o.ship_district, `${o.ship_city}/${o.ship_uf}`, `CEP ${o.ship_cep}`].filter(Boolean).join(' · ');
+
 function Evidence({ o }) {
   const items = o.order_items || [];
-  const lines = useMemo(() => o.history.map((h) => `${fmtDate(h.created_at)} — ${statusOf(h.to_status).name}${h.note ? ` (${h.note})` : ''}`), [o.history]);
-  return (
+  const lines = useMemo(() => o.history.map((h) => `${fmtDateTime(h.created_at)} — ${statusOf(h.to_status).name} (${SOURCE[h.source] || h.source})${h.note ? `: ${h.note}` : ''}`), [o.history]);
+  return createPortal(
     <section className="evidence" aria-hidden="true">
       <h1>Comprovante do pedido {o.code}</h1>
-      <p>Emitido em {fmtDate(new Date().toISOString())}</p>
+      <p>Emitido em {fmtDateTime(new Date().toISOString())} (horário de Brasília)</p>
       <h2>Comprador</h2>
       <p>{o.contact_name} · {o.contact_email} · {o.contact_phone}</p>
-      <p>Pedido feito em {fmtDate(o.created_at)}{o.paid_at ? ` · pago em ${fmtDate(o.paid_at)}` : ''} · {payName(o.payment_method)}</p>
-      {o.payments?.filter((p) => p.status === 'approved' || p.status === 'in_mediation' || p.status === 'charged_back').map((p) => (
+      <p>Pedido feito em {fmtDateTime(o.created_at)}{o.paid_at ? ` · pago em ${fmtDateTime(o.paid_at)}` : ''} · {payName(o.payment_method)}</p>
+      {o.payments?.filter((p) => ['approved', 'in_mediation', 'charged_back', 'refunded'].includes(p.status)).map((p) => (
         <p key={p.provider_payment_id}>Pagamento Mercado Pago nº {p.provider_payment_id} · {brl(Number(p.amount))} · {PAY_STATUS[p.status] || p.status}</p>
       ))}
       <h2>Itens</h2>
       <ul>{items.map((i) => <li key={i.id}>{i.quantity}× {i.product_name} — {brl(Number(i.line_total))}</li>)}</ul>
       <p>Frete: {Number(o.shipping_price) ? brl(Number(o.shipping_price)) : 'grátis'} · Total: {brl(Number(o.total))}</p>
       <h2>{o.is_pickup ? 'Retirada na loja' : 'Entrega'}</h2>
-      {o.is_pickup ? <p>{o.shipping_name}</p> : <p>{o.ship_street}, {o.ship_number}{o.ship_complement ? ` — ${o.ship_complement}` : ''} · {o.ship_district} · {o.ship_city}/{o.ship_uf} · CEP {o.ship_cep}</p>}
+      <p>{o.is_pickup ? o.shipping_name : `${o.shipping_name} · ${addressLine(o)}`}</p>
       {o.tracking_code && <p>Rastreio: {o.tracking_code}{o.carrier ? ` (${o.carrier})` : ''}</p>}
-      {o.shipped_at && <p>Enviado em {fmtDate(o.shipped_at)}</p>}
-      {o.delivered_at && <p>Entregue em {fmtDate(o.delivered_at)}{o.received_by ? ` · recebido por ${o.received_by}` : ''}</p>}
+      {o.shipped_at && <p>Enviado em {fmtDateTime(o.shipped_at)}</p>}
+      {o.delivered_at && <p>Entregue em {fmtDateTime(o.delivered_at)}{o.received_by ? ` · ${o.is_pickup ? 'retirado' : 'recebido'} por ${o.received_by}` : ''}</p>}
       {o.delivery_note && <p>Observação: {o.delivery_note}</p>}
       <p>{o.delivery_proof_path ? 'Comprovante de entrega guardado (anexar o arquivo).' : 'Sem comprovante de entrega anexado.'}</p>
-      {o.privacy_accepted_at && <p>Política de privacidade aceita em {fmtDate(o.privacy_accepted_at)} (versão {o.privacy_policy_version}).</p>}
+      {o.privacy_accepted_at && <p>Política de privacidade aceita em {fmtDateTime(o.privacy_accepted_at)} (versão {o.privacy_policy_version}).</p>}
       <h2>Linha do tempo</h2>
       <ul>{lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
-    </section>
+    </section>,
+    document.body
   );
 }

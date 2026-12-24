@@ -9,7 +9,7 @@
 | 5 | Mercado Pago (Pix, cartão, boleto) e segurança do pagamento | Pausada: código pronto e publicado; aguardando o cliente fornecer a conta do Mercado Pago para cadastrar as chaves e testar ([detalhes](etapa-5-pagamentos.md)) |
 | 6 | Frete (peso e dimensões, Melhor Envio/Correios, ViaCEP) | — |
 | 7 | Bebidas alcoólicas (se o dono confirmar) | — |
-| 8 | Painel administrativo real | — |
+| 8 | Painel administrativo real (dono e funcionário) | Pronta, aguardando aprovação ([detalhes](etapa-8-painel.md)) |
 | 9 | Produção (SEO, LGPD, políticas, proteção contra bots, monitoramento, deploy) | — |
 
 ## Projeto no Supabase
@@ -28,11 +28,11 @@
 
 | Pedido | Onde |
 |---|---|
-| **Peso no cadastro** | Banco: pronto na Etapa 1 (`weight_grams` e dimensões em cm por produto). Formulário do painel: Etapa 8. Passa a ser obrigatório para entrega na Etapa 6, porque o frete por CEP depende dele. |
+| **Peso no cadastro** | Banco: pronto na Etapa 1 (`weight_grams` e dimensões em cm por produto). Formulário do painel: pronto (Etapa 8). Passa a ser obrigatório para entrega na Etapa 6, porque o frete por CEP depende dele. |
 | **Banco de dados** | Etapa 1. |
 | **Formas de pagamento** | Pix, cartão e boleto já estão no banco (Etapa 1). Integração com o Mercado Pago Checkout Pro na Etapa 5. |
 | **Segurança no pagamento** | Etapa 5: dados de cartão nunca passam pelo nosso servidor (ficam no Mercado Pago); preço recalculado no servidor (Etapa 4); webhook com assinatura verificada; Access Token só em variável de ambiente do servidor; status atualizado de forma idempotente. |
-| **Proteção contra contestação ("não recebi" / chargeback)** | **Obrigatório, não esquecer.** Já pronto (Etapa 5): estorno ou contestação antes do envio cancela o pedido e devolve o estoque; depois do envio só marca `estorno_apos_envio` para a loja responder; histórico do pedido com datas, itens, endereço e nº do pagamento. **Etapa 6:** código de rastreio em todo envio (automático com Melhor Envio), rastreio na página do pedido e data de entrega registrada. **Etapa 8:** alerta visível de pedido em disputa (pagamento `in_mediation` também marca o pedido); registrar entrega com comprovante (foto, assinatura, recibo); recibo de retirada na loja (nome, documento, assinatura); resumo das provas de cada pedido pronto para enviar ao Mercado Pago. **Etapa 9:** política de trocas e devoluções (direito de arrependimento de 7 dias, CDC; texto do advogado) e WhatsApp de atendimento visível. **Orientação para a loja:** enviar sempre com rastreio, entrega com assinatura nos pedidos de valor alto, valor declarado/seguro, nota fiscal em toda venda, foto do pacote antes de despachar e responder às reclamações no prazo do Mercado Pago. |
+| **Proteção contra contestação ("não recebi" / chargeback)** | **Obrigatório, não esquecer.** Já pronto (Etapa 5): estorno ou contestação antes do envio cancela o pedido e devolve o estoque; depois do envio só marca `estorno_apos_envio` para a loja responder; histórico do pedido com datas, itens, endereço e nº do pagamento. **Etapa 6:** código de rastreio em todo envio (automático com Melhor Envio), rastreio na página do pedido e data de entrega registrada. **Etapa 8 (pronto):** alerta de pedido em disputa (pagamento `in_mediation` marca o pedido); "Enviado" exige rastreio; comprovante de entrega (foto ou PDF, guardado em local privado); retirada na loja exige o nome de quem retirou; "Resumo para contestação" com todas as provas e horários, pronto para imprimir ou salvar em PDF e enviar ao Mercado Pago. **Etapa 9:** política de trocas e devoluções (direito de arrependimento de 7 dias, CDC; texto do advogado) e WhatsApp de atendimento visível. **Orientação para a loja:** enviar sempre com rastreio, entrega com assinatura nos pedidos de valor alto, valor declarado/seguro, nota fiscal em toda venda, foto do pacote antes de despachar e responder às reclamações no prazo do Mercado Pago. |
 | **Política de privacidade** | Texto e página na Etapa 9. O banco já guarda a versão aceita e a data (Etapa 1). O texto final precisa ser revisado pelo advogado ou contador da loja. |
 | **Segurança e LGPD** | Etapa 1: dados pessoais só visíveis ao próprio cliente e ao admin (RLS testado); aceite da política e consentimento de marketing separados; exclusão de conta apaga perfil e endereços. Etapa 9: banner de cookies, página "excluir minha conta" e política publicada. |
 
@@ -44,10 +44,11 @@ não passa do que está liberado.
 
 | O que | Dono (`admin`) | Funcionário (`catalogo`) |
 |---|---|---|
-| Cadastrar e editar produtos (nome, fotos, descrição, país, categoria, ativo) | Sim | Sim |
-| Preço e promoção | Sim | Não *(suposição; confirmar)* |
+| Cadastrar e editar produtos (nome, fotos, descrição, país, categoria) | Sim | Sim |
+| Preço e promoção | Sim | Só ao cadastrar; produto novo fica despublicado até o dono conferir *(suposição; confirmar)* |
+| Publicar/despublicar, +18, excluir | Sim | Não |
 | Estoque | Sim | Sim, com registro de quem alterou *(suposição; confirmar)* |
-| Categorias e países | Sim | Sim *(confirmado)* |
+| Categorias e países | Sim | Sim *(confirmado)*; excluir e +18 só o dono |
 | Pedidos, clientes, pagamentos | Sim | Não *(suposição; dá para liberar "ver e marcar envio" depois)* |
 | Configurações da loja e acessos do painel | Sim | Não |
 

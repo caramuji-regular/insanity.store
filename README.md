@@ -6,13 +6,14 @@ com lojas físicas em Canela e Igrejinha (RS).
 O projeto está saindo da prévia aprovada (dados no navegador) para o sistema real
 (Supabase + Mercado Pago), em etapas. Plano e situação de cada etapa: [docs/etapas.md](docs/etapas.md).
 
-> **Situação atual (Etapa 5):** o site lê produtos, preços, estoque e configurações do
+> **Situação atual (Etapa 8; Etapa 5 aguardando a conta do Mercado Pago):** o site lê produtos, preços, estoque e configurações do
 > Supabase; clientes criam conta e usam "Minha conta"; o checkout registra pedidos pelo
 > servidor (preço e frete recalculados no banco, estoque reservado, expiração) e leva ao
 > **Mercado Pago (Checkout Pro)** para pagar. O pagamento só funciona depois de cadastrar as
 > chaves do Mercado Pago no Supabase ([passo a passo](docs/etapa-5-pagamentos.md)). O frete
-> ainda é por tabela fixa (Etapa 6). O painel admin tem login real com verificação em duas
-> etapas; as telas de gestão voltam na Etapa 8. Produtos ainda são **dados de demonstração**
+> ainda é por tabela fixa (Etapa 6). O painel admin funciona ligado ao banco, com acesso de
+> dono e de funcionário do catálogo, ambos com verificação em duas etapas
+> ([detalhes](docs/etapa-8-painel.md)). Produtos ainda são **dados de demonstração**
 > (`is_demo`). Não use como loja real.
 
 ## Rodar o site
@@ -33,7 +34,7 @@ npm run build:single   # gera dist-single/index.html (arquivo único; precisa de
 ```
 
 Área do cliente: `/entrar` e `/conta`. Painel administrativo: `/admin` (login com e-mail,
-senha e código do app autenticador; as telas de gestão voltam na Etapa 8).
+senha e código do app autenticador). O dono libera outros acessos em `/admin/equipe`.
 
 ## Publicar na Vercel
 
@@ -115,6 +116,8 @@ npm run test:db
    O papel admin só vale com verificação em duas etapas: no primeiro acesso a `/admin`, o site
    mostra um QR code para cadastrar o app autenticador (Google Authenticator, Authy etc.).
    Sem o código do app, a conta funciona como cliente comum, mesmo com a senha certa.
+   Os próximos acessos (outro dono ou funcionário do catálogo) o próprio dono libera pelo
+   painel, em **Equipe e acessos**, sem SQL.
    Se o celular for perdido, apague o fator em **Authentication → Users → (usuário) → MFA**
    e cadastre de novo no próximo acesso.
 

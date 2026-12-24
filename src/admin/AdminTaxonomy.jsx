@@ -38,7 +38,7 @@ function CategoryRow({ c, count, onSave, onDelete, groups, owner }) {
   return (
     <div className="tx-row">
       <span className="tx-name">{c.name} {c.adult && <span className="badge adult tiny">+18</span>}</span>
-      <small className="muted">{count} produtos</small>
+      <small className="muted">{count ?? '…'} produtos</small>
       <button className="icon-btn subtle" onClick={() => setEdit(true)} aria-label={`Editar ${c.name}`}><Pencil size={16} /></button>
       {owner && <button className="icon-btn subtle danger" onClick={onDelete} aria-label={`Remover ${c.name}`}><Trash2 size={16} /></button>}
     </div>
@@ -61,7 +61,7 @@ function CountryRow({ c, count, onSave, onDelete, owner }) {
   return (
     <div className="tx-row">
       <span className="tx-name"><Flag code={c.flag} size={13} /> {c.name}</span>
-      <small className="muted">{count} produtos</small>
+      <small className="muted">{count ?? '…'} produtos</small>
       <button className={`icon-btn subtle ${c.featured ? 'star-on' : ''}`} onClick={() => onSave({ ...c, featured: !c.featured })} aria-label="Destacar na página inicial" aria-pressed={!!c.featured} title="Destacar na página inicial"><Star size={16} /></button>
       <button className="icon-btn subtle" onClick={() => setEdit(true)} aria-label={`Editar ${c.name}`}><Pencil size={16} /></button>
       {owner && <button className="icon-btn subtle danger" onClick={onDelete} aria-label={`Remover ${c.name}`}><Trash2 size={16} /></button>}
@@ -78,7 +78,8 @@ export default function AdminTaxonomy() {
   const [newCountry, setNewCountry] = useState({ name: '', flag: '' });
   const [confirm, setConfirm] = useState(null);
 
-  const used = (key, id) => (products || []).filter((p) => p[key] === id).length;
+  // null enquanto a lista de produtos carrega (mostra “…” em vez de um 0 enganoso).
+  const used = (key, id) => (products ? products.filter((p) => p[key] === id).length : null);
 
   // Grava no banco e recarrega a estrutura da loja (menus e filtros).
   const act = async (fn, okMsg) => {
@@ -95,6 +96,7 @@ export default function AdminTaxonomy() {
 
   const tryDelete = (kind, item) => {
     const n = used(kind === 'cat' ? 'category' : 'country', item.id);
+    if (n === null) return;
     if (n > 0) {
       toast(`Não é possível remover: ${n} produtos usam “${item.name}”. Altere esses produtos antes.`, { tone: 'info', duration: 4000 });
       return;

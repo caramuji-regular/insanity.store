@@ -8,6 +8,10 @@ export const discountPct = (p) => (hasPromo(p) ? Math.round((1 - p.promoPrice / 
 export const fmtDate = (iso) =>
   new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' });
 
+/** Data e hora (horário de Brasília): usado onde a hora importa, como envio e entrega. */
+export const fmtDateTime = (iso) =>
+  new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
+
 export const slug = (s) =>
   s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 
