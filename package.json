@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "build:single": "vite build --mode single",
+    "build:single": "node scripts/snapshot.mjs && vite build --mode single",
     "preview": "vite preview",
     "test:db": "bash tests/db/run.sh",
     "seed:images": "node scripts/upload-demo-images.mjs"

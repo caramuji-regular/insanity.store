@@ -127,6 +127,16 @@ const toShipping = (o) => ({
   demo: o.is_demo,
 });
 
+function toBase({ groups, categories, countries, settings, shipping }) {
+  return {
+    groups: groups.map((g) => ({ id: g.id, name: g.name })),
+    categories: categories.map((c) => ({ id: c.id, name: c.name, group: c.group_id, adult: c.is_adult })),
+    countries: countries.map((c) => ({ id: c.id, name: c.name, flag: c.flag_code, featured: c.featured })),
+    settings: settings ? toSettings(settings) : {},
+    shippingOptions: shipping.map(toShipping),
+  };
+}
+
 // ── Busca ────────────────────────────────────────────────────────────
 
 /** Mesmo tratamento do banco (coluna search_text): minúsculas e sem acento. */
@@ -138,7 +148,7 @@ const safeTerm = (t) => t.replace(/[%_\\,()."'*:]/g, ' ').replace(/\s+/g, ' ').t
 
 // ── Consultas ────────────────────────────────────────────────────────
 
-export const repository = {
+const online = {
   /** Estrutura da loja: grupos, categorias, países, configurações e opções de frete. */
   loadBase({ fresh = false } = {}) {
     return cached(
@@ -160,13 +170,13 @@ export const repository = {
         check(countries, 'os países');
         check(settings, 'as configurações da loja');
         check(shipping, 'as opções de entrega');
-        return {
-          groups: groups.data.map((g) => ({ id: g.id, name: g.name })),
-          categories: categories.data.map((c) => ({ id: c.id, name: c.name, group: c.group_id, adult: c.is_adult })),
-          countries: countries.data.map((c) => ({ id: c.id, name: c.name, flag: c.flag_code, featured: c.featured })),
-          settings: settings.data ? toSettings(settings.data) : {},
-          shippingOptions: shipping.data.map(toShipping),
-        };
+        return toBase({
+          groups: groups.data,
+          categories: categories.data,
+          countries: countries.data,
+          settings: settings.data,
+          shipping: shipping.data,
+        });
       },
       { fresh }
     );
@@ -273,3 +283,92 @@ export const repository = {
     );
   },
 };
+
+// ── Prévia em arquivo único (npm run build:single) ───────────────────
+// A prévia precisa abrir onde a internet é bloqueada (app do Claude,
+// visualizadores de arquivo no celular). Nela, o catálogo vem de uma cópia
+// tirada do banco no momento do build (scripts/snapshot.mjs), com os mesmos
+// filtros e ordenação do banco. Login, pedido e painel continuam usando o
+// Supabase e só funcionam com internet. O site normal não inclui a cópia.
+
+const PREVIEW = import.meta.env.MODE === 'single';
+
+let snapPromise;
+function snapshot() {
+  snapPromise ||= import('../data/snapshot.json').then(({ default: s }) => ({
+    base: toBase({
+      groups: s.groups, categories: s.categories, countries: s.countries,
+      settings: s.settings, shipping: s.shipping,
+    }),
+    products: s.products.map(toProduct),
+    facets: s.facets || {},
+  }));
+  return snapPromise;
+}
+
+const finalPrice = (p) => p.promoPrice ?? p.price;
+const byKeys = (...fns) => (a, b) => {
+  for (const f of fns) { const r = f(a, b); if (r) return r; }
+  return 0;
+};
+const asc = (get) => (a, b) => (get(a) > get(b) ? 1 : get(a) < get(b) ? -1 : 0);
+const desc = (get) => (a, b) => -asc(get)(a, b);
+
+const offline = {
+  async loadBase() {
+    return (await snapshot()).base;
+  },
+
+  async listProducts(filters = {}) {
+    const {
+      q = '', categoryIds, countryIds, ofertas, novidades, disponivel, min, max,
+      ordem = 'relevancia', page = 0, pageSize = PAGE_SIZE, excludeId,
+      matchCountryIds = [], matchCategoryIds = [], orCategoryOrCountry,
+    } = filters;
+    let list = (await snapshot()).products;
+    const term = normalize(q);
+    if (term) {
+      list = list.filter((p) =>
+        normalize(`${p.name} ${p.brand || ''}`).includes(term) ||
+        matchCountryIds.includes(p.country) || matchCategoryIds.includes(p.category));
+    }
+    if (categoryIds?.length) list = list.filter((p) => categoryIds.includes(p.category));
+    if (countryIds?.length) list = list.filter((p) => countryIds.includes(p.country));
+    if (orCategoryOrCountry) {
+      const { category, country } = orCategoryOrCountry;
+      list = list.filter((p) => p.category === category || p.country === country);
+    }
+    if (excludeId) list = list.filter((p) => p.id !== excludeId);
+    if (ofertas) list = list.filter((p) => p.promoPrice != null);
+    if (novidades) list = list.filter((p) => p.isNew);
+    if (disponivel) list = list.filter((p) => p.stock > 0);
+    if (min !== '' && min != null && !Number.isNaN(Number(min))) list = list.filter((p) => finalPrice(p) >= Number(min));
+    if (max !== '' && max != null && !Number.isNaN(Number(max))) list = list.filter((p) => finalPrice(p) <= Number(max));
+    const slug = asc((p) => p.id);
+    const order = {
+      menor: byKeys(asc(finalPrice), slug),
+      maior: byKeys(desc(finalPrice), slug),
+      novidades: byKeys(desc((p) => p.createdAt), slug),
+      vendidos: byKeys(desc((p) => p.sold), slug),
+    }[ordem] || byKeys(desc((p) => !!p.featured), desc((p) => p.stock > 0), desc((p) => p.sold), slug);
+    list = [...list].sort(order);
+    const from = page * pageSize;
+    return { items: list.slice(from, from + pageSize), total: list.length };
+  },
+
+  async facets() {
+    const f = (await snapshot()).facets;
+    return { byCategory: f.byCategory || {}, byCountry: f.byCountry || {}, total: f.total || 0 };
+  },
+
+  async getProduct(slug) {
+    return (await snapshot()).products.find((p) => p.id === slug) || null;
+  },
+
+  async getProductsByIds(slugs) {
+    const ids = new Set(slugs);
+    return (await snapshot()).products.filter((p) => ids.has(p.id));
+  },
+};
+
+export const repository = PREVIEW ? offline : online;
