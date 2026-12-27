@@ -87,8 +87,26 @@ só nos segredos do Supabase (Edge Functions → Secrets), nunca no Git nem no f
   - GET é recusado (405).
 - Checkout no navegador contra o banco real: **30/30**. Sem as chaves, o pedido é registrado e
   aparece o aviso "pagamento online ainda não está ativo", com o botão para pagar depois.
-- **Falta o teste com o Mercado Pago de verdade.** Ele depende das suas chaves de teste (ver
-  abaixo).
+- **Teste com o Mercado Pago de verdade (27/12/2026), com contas de teste:**
+  - IS-1087: pago e aprovado no Mercado Pago, aviso assinado recebido. O banco **recusou
+    aprovar** porque o Mercado Pago informou só o valor dos produtos (o frete ia separado em
+    `shipments`). Ficou marcado `valor_divergente`, como manda a regra. Corrigido: o frete vai
+    como item da cobrança, e `paidAmount()` soma `shipping_amount` em cobranças antigas.
+  - IS-1088 (depois da correção): pago com cartão de teste `APRO`, um único aviso assinado,
+    pedido **Aprovado** sozinho, pagamento nº gravado, aparece aprovado no painel e na página
+    `/pagamento/aprovado`.
+
+### Como fazer o pagamento de teste
+
+- O Access Token no Supabase é o de **produção da conta vendedora de teste**
+  (TESTUSER8754…), da aplicação criada dentro dela. As "Credenciais de teste" da aplicação
+  da conta real usam uma vendedora automática que não aceitou o comprador de teste.
+- Pague numa **janela anônima nova, sem nenhuma conta logada**. Se a vendedora de teste
+  estiver logada, o botão Pagar fica cinza (ela não pode comprar dela mesma).
+- Escolha **Cartão** (sem conta), cartão `4235 6477 2802 5682`, `11/30`, CVV `123`, nome
+  `APRO`, e o e-mail do comprador de teste no formato `test_user_<número>@testuser.com`.
+- Para vender de verdade: troque `MP_ACCESS_TOKEN` e `MP_WEBHOOK_SECRET` pelos da **conta real
+  da loja** (Credenciais de produção + Webhooks da aplicação dela).
 
 ## O que você precisa fazer
 

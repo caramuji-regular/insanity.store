@@ -188,7 +188,10 @@
 .a-page > .notice { margin-bottom: 16px; }
 .tag.warn { background: rgba(255, 77, 94, 0.12); border-color: rgba(255, 77, 94, 0.4); color: #ffb3bb; margin-left: 6px; }
 .status-tabs button.on.warn { border-color: var(--red); }
-.btn.ghost.danger { color: var(--red); }
+/* Botão "ghost" de ação perigosa (ex.: Cancelar pedido): fundo do ghost + texto vermelho.
+   Sem o fundo explícito, valia o .btn.danger global (fundo vermelho) e o texto sumia. */
+.btn.ghost.danger { background: var(--surface2); color: var(--red); border-color: rgba(255, 77, 94, 0.4); }
+.btn.ghost.danger:hover { background: rgba(255, 77, 94, 0.12); }
 .row-actions.wrap { flex-wrap: wrap; justify-content: flex-start; gap: 8px; margin-top: 10px; }
 .od-status { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .od-actions { display: flex; flex-wrap: wrap; gap: 8px; }
