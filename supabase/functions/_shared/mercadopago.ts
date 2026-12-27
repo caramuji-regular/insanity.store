@@ -43,13 +43,25 @@ export function isTestAccount(): Promise<boolean> {
   return testAccount;
 }
 
+/**
+ * Valor pago pelo pedido: produtos + frete. Em cobranças com `shipments.cost` o Mercado Pago
+ * põe o frete em `shipping_amount`, fora de `transaction_amount`. Juros de parcelamento pagos
+ * pelo cliente não entram (ficam só em transaction_details), então não viram divergência.
+ */
+export function paidAmount(p: Record<string, unknown>): number | null {
+  const base = Number(p.transaction_amount);
+  if (p.transaction_amount == null || !Number.isFinite(base)) return null;
+  const ship = Number(p.shipping_amount ?? 0);
+  return Math.round((base + (Number.isFinite(ship) ? ship : 0)) * 100) / 100;
+}
+
 /** Campos do pagamento que o banco usa (nada de cartão nem documento do pagador). */
 export function paymentFields(p: Record<string, unknown>) {
   return {
     id: String(p.id ?? ''),
     status: p.status,
     status_detail: p.status_detail,
-    transaction_amount: p.transaction_amount,
+    transaction_amount: paidAmount(p),
     currency_id: p.currency_id,
     payment_type_id: p.payment_type_id,
     payment_method_id: p.payment_method_id,

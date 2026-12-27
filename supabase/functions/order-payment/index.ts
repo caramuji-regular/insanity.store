@@ -75,21 +75,29 @@ async function checkout(req: Request, o: Order): Promise<Response> {
   const descriptor = (Deno.env.get('MP_STATEMENT_DESCRIPTOR') ?? '').slice(0, 13);
   const pref = {
     external_reference: o.code,
-    items: o.order_items.map((i) => ({
-      id: i.product_id ?? undefined,
-      title: i.product_name.slice(0, 250),
-      quantity: i.quantity,
-      unit_price: Number(i.unit_price),
-      currency_id: 'BRL',
-    })),
-    shipments: Number(o.shipping_price) > 0 ? { cost: Number(o.shipping_price), mode: 'not_specified' } : undefined,
+    // O frete vai como um item da cobrança (e não em `shipments`): assim o valor do pagamento
+    // (transaction_amount) é o total do pedido. Com `shipments.cost`, o Mercado Pago cobra o
+    // frete mas devolve transaction_amount só com os produtos, e o banco marcaria divergência.
+    items: [
+      ...o.order_items.map((i) => ({
+        id: i.product_id ?? undefined,
+        title: i.product_name.slice(0, 250),
+        quantity: i.quantity,
+        unit_price: Number(i.unit_price),
+        currency_id: 'BRL',
+      })),
+      ...(Number(o.shipping_price) > 0
+        ? [{ id: 'frete', title: 'Frete', quantity: 1, unit_price: Number(o.shipping_price), currency_id: 'BRL' }]
+        : []),
+    ],
     // Conta de teste: sem pagador, para o comprador de teste entrar na página do Mercado Pago.
     payer: (await isTestAccount()) ? undefined : { name: o.contact_name, email: o.contact_email },
     payment_methods: { excluded_payment_types: EXCLUDE[o.payment_method].map((id) => ({ id })) },
     back_urls: { success: back('aprovado'), pending: back('pendente'), failure: back('recusado') },
     // Só com endereço público https (o Mercado Pago recusa auto_return com localhost).
     auto_return: /^https:\/\/(?!localhost|127\.|0\.0\.0\.0)/.test(site) ? 'approved' : undefined,
-    notification_url: `${SUPABASE_URL}/functions/v1/mp-webhook`,
+    // source_news=webhooks: só avisos assinados (sem os avisos antigos IPN, que não têm assinatura).
+    notification_url: `${SUPABASE_URL}/functions/v1/mp-webhook?source_news=webhooks`,
     expires: !!o.expires_at,
     expiration_date_to: o.expires_at ?? undefined,
     date_of_expiration: o.expires_at ?? undefined,
