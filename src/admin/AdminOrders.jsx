@@ -6,7 +6,7 @@ import { useToast } from '../context/ToastContext';
 import { PAYMENT_METHODS } from '../services/paymentService';
 import { ORDER_STATUS, brl, fmtDate, fmtDateTime, statusOf } from '../utils/format';
 import { orders as api, ISSUE_TEXT } from '../services/admin';
-import { useAdminData, AdminLoad } from './useAdmin';
+import { useAdminData, useAutoRefresh, AdminLoad } from './useAdmin';
 import { OwnerOnly } from '../layouts/AdminLayout';
 
 const payName = (id) => PAYMENT_METHODS.find((p) => p.id === id)?.name || id;
@@ -52,6 +52,7 @@ function OrdersScreen() {
 
   const setParam = (k, v) => { const n = new URLSearchParams(params); v ? n.set(k, v) : n.delete(k); setParams(n, { replace: true }); };
   const refresh = () => { list.reload({ quiet: true }); counts.reload({ quiet: true }); };
+  useAutoRefresh(refresh);
   const c = counts.data || {};
 
   return (

@@ -68,7 +68,10 @@ async function checkout(req: Request, o: Order): Promise<Response> {
 
   const site = siteUrl(req);
   if (!site) return reply(req, 503, { error: 'payment_not_configured' });
-  const back = `${site}/pedido/${encodeURIComponent(o.code)}?t=${encodeURIComponent(o.access_token)}`;
+  // Volta do Mercado Pago: páginas de resultado do site (/pagamento/aprovado|pendente|recusado).
+  // A página confere o pagamento no servidor antes de mostrar qualquer resultado.
+  const q = `?pedido=${encodeURIComponent(o.code)}&t=${encodeURIComponent(o.access_token)}`;
+  const back = (r: string) => `${site}/pagamento/${r}${q}`;
   const descriptor = (Deno.env.get('MP_STATEMENT_DESCRIPTOR') ?? '').slice(0, 13);
   const pref = {
     external_reference: o.code,
@@ -83,8 +86,9 @@ async function checkout(req: Request, o: Order): Promise<Response> {
     // Conta de teste: sem pagador, para o comprador de teste entrar na página do Mercado Pago.
     payer: (await isTestAccount()) ? undefined : { name: o.contact_name, email: o.contact_email },
     payment_methods: { excluded_payment_types: EXCLUDE[o.payment_method].map((id) => ({ id })) },
-    back_urls: { success: back, pending: back, failure: back },
-    auto_return: back.startsWith('https://') ? 'approved' : undefined,
+    back_urls: { success: back('aprovado'), pending: back('pendente'), failure: back('recusado') },
+    // Só com endereço público https (o Mercado Pago recusa auto_return com localhost).
+    auto_return: /^https:\/\/(?!localhost|127\.|0\.0\.0\.0)/.test(site) ? 'approved' : undefined,
     notification_url: `${SUPABASE_URL}/functions/v1/mp-webhook`,
     expires: !!o.expires_at,
     expiration_date_to: o.expires_at ?? undefined,

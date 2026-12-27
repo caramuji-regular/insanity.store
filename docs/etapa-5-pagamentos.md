@@ -13,8 +13,38 @@
    - **não confia no conteúdo do aviso**: consulta o pagamento direto na API do Mercado Pago
      com o Access Token;
    - aplica o resultado no banco com `public.apply_payment()`.
-4. O cliente volta para a página do pedido. Ela confere o pagamento na hora, para não depender
-   só do aviso. O botão "Já paguei, atualizar" faz a mesma coisa.
+4. O cliente volta para uma das páginas de resultado do site: `/pagamento/aprovado`,
+   `/pagamento/pendente` ou `/pagamento/recusado` (arquivo `src/pages/PaymentResult.jsx`).
+   O endereço é só uma dica: a página pede ao servidor para conferir o pagamento no Mercado
+   Pago e mostra o que foi confirmado. Digitar "aprovado" no endereço não aprova nada. O
+   botão "Já paguei, atualizar" faz a mesma conferência, e "Tentar pagar de novo" aparece
+   quando o pagamento foi recusado.
+5. O painel (Resumo e Pedidos) se atualiza sozinho a cada 30 segundos e quando a pessoa volta
+   para a aba, então o pedido pago aparece sem recarregar a página.
+
+### Por que Preferences, e não a API de Orders
+
+O Checkout Pro funciona só com a API de **Preferences** (`/checkout/preferences`). A API de
+Orders é usada pelo Checkout Transparente (cartão digitado dentro do site), QR Code e Point.
+Mudar para ela exigiria um formulário de cartão dentro do site, o que muda o design e aumenta
+a responsabilidade da loja com dados de cartão.
+
+### Contas de teste
+
+- As **Credenciais de teste** da aplicação pertencem a um vendedor de teste que o próprio
+  Mercado Pago cria. O pagamento de teste precisa ser feito por um **comprador de teste**
+  (painel → Contas de teste), numa janela anônima.
+- O Mercado Pago recusa pagamentos que misturam conta real e de teste ("uma das partes é de
+  teste"). Por isso, quando o Access Token é de uma conta de teste, a cobrança vai **sem o
+  e-mail do cliente** (`isTestAccount()` em `_shared/mercadopago.ts`). Com a conta real da
+  loja, o e-mail vai normalmente.
+- Cartão de teste aprovado: Visa `4235 6477 2802 5682`, validade `11/30`, CVV `123`, nome
+  `APRO`, CPF `12345678909`.
+
+### Variáveis de ambiente
+
+Todas estão documentadas em `.env.example`, na parte "Servidor de pagamento". Os valores ficam
+só nos segredos do Supabase (Edge Functions → Secrets), nunca no Git nem no front-end.
 
 ## Regras do banco (`supabase/migrations/20261223120000_pagamentos.sql`)
 

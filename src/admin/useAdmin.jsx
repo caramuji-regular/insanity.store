@@ -25,6 +25,22 @@ export function useAdminData(load, deps = []) {
   return { ...state, reload, setData: (d) => setState((s) => ({ ...s, data: typeof d === 'function' ? d(s.data) : d })) };
 }
 
+/**
+ * Atualiza a tela sozinha: a cada `ms` (padrão 30 s) enquanto a aba está visível e logo
+ * que a pessoa volta para a aba. Usado em Pedidos e no Resumo para um pagamento aprovado
+ * pelo Mercado Pago aparecer sem recarregar a página. Recarrega em modo silencioso.
+ */
+export function useAutoRefresh(refresh, ms = 30000) {
+  const ref = useRef(refresh);
+  ref.current = refresh;
+  useEffect(() => {
+    const tick = () => { if (document.visibilityState === 'visible') ref.current(); };
+    const id = setInterval(tick, ms);
+    document.addEventListener('visibilitychange', tick);
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', tick); };
+  }, [ms]);
+}
+
 /** Bloco de carregamento/erro padrão das telas do painel. */
 export function AdminLoad({ error, onRetry }) {
   if (error) {

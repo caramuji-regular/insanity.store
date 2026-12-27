@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import ProductImage from '../components/ProductImage';
 import { brl, fmtDate, statusOf } from '../utils/format';
 import { dashboard, products as productsApi, orders as ordersApi } from '../services/admin';
-import { useAdminData, AdminLoad } from './useAdmin';
+import { useAdminData, useAutoRefresh, AdminLoad } from './useAdmin';
 
 export default function Dashboard() {
   const { settings } = useStore();
@@ -13,6 +13,7 @@ export default function Dashboard() {
   const sum = useAdminData(() => dashboard.get());
   const prods = useAdminData(() => productsApi.list());
   const recent = useAdminData(() => (isAdmin ? ordersApi.list({ limit: 6 }) : Promise.resolve(null)), [isAdmin]);
+  useAutoRefresh(() => { sum.reload({ quiet: true }); recent.reload({ quiet: true }); });
 
   if (!sum.data) return <div className="a-page"><AdminLoad error={sum.error} onRetry={sum.reload} /></div>;
   const d = sum.data;
