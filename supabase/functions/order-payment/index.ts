@@ -11,7 +11,7 @@
 // voltar do Mercado Pago), ALLOWED_ORIGINS (opcional), MP_STATEMENT_DESCRIPTOR (opcional:
 // nome na fatura do cartão, até 13 letras). SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY já existem.
 import { createClient } from '@supabase/supabase-js';
-import { mp, MpError, mpToken, paymentFields } from '../_shared/mercadopago.ts';
+import { isTestAccount, mp, MpError, mpToken, paymentFields } from '../_shared/mercadopago.ts';
 
 const allowed = (Deno.env.get('ALLOWED_ORIGINS') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 
@@ -80,7 +80,8 @@ async function checkout(req: Request, o: Order): Promise<Response> {
       currency_id: 'BRL',
     })),
     shipments: Number(o.shipping_price) > 0 ? { cost: Number(o.shipping_price), mode: 'not_specified' } : undefined,
-    payer: { name: o.contact_name, email: o.contact_email },
+    // Conta de teste: sem pagador, para o comprador de teste entrar na página do Mercado Pago.
+    payer: (await isTestAccount()) ? undefined : { name: o.contact_name, email: o.contact_email },
     payment_methods: { excluded_payment_types: EXCLUDE[o.payment_method].map((id) => ({ id })) },
     back_urls: { success: back, pending: back, failure: back },
     auto_return: back.startsWith('https://') ? 'approved' : undefined,

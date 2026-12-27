@@ -25,6 +25,24 @@ export async function mp<T>(path: string, init: RequestInit = {}, token = mpToke
   return JSON.parse(text) as T;
 }
 
+let testAccount: Promise<boolean> | null = null;
+
+/**
+ * A conta do Access Token é uma conta de teste do Mercado Pago? (consulta /users/me uma vez
+ * por instância da função). Em conta de teste, o Mercado Pago recusa o pagamento quando o
+ * e-mail do pagador na preferência não é de um comprador de teste ("uma das partes é de
+ * teste"). Se a consulta falhar, considera conta real (comportamento normal da loja).
+ */
+export function isTestAccount(): Promise<boolean> {
+  testAccount ??= mp<{ tags?: string[] }>('/users/me')
+    .then((u) => Array.isArray(u.tags) && u.tags.includes('test_user'))
+    .catch(() => {
+      testAccount = null; // tenta de novo na próxima cobrança
+      return false;
+    });
+  return testAccount;
+}
+
 /** Campos do pagamento que o banco usa (nada de cartão nem documento do pagador). */
 export function paymentFields(p: Record<string, unknown>) {
   return {
