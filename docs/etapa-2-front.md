@@ -54,5 +54,7 @@ pelo painel (Etapa 8), vêm do bucket `product-images`.
 
 - A venda de álcool está **desligada** no banco (Etapa 7). Por isso o site mostra 26
   produtos, e não os 31 da prévia, que tinha a venda ligada.
-- `build:single` continua gerando um arquivo único, mas agora precisa de internet para
-  carregar os dados.
+- `build:single` gera a prévia em arquivo único. Desde o commit f0d2e13, o build tira
+  uma cópia do catálogo público (`scripts/snapshot.mjs` → `src/data/snapshot.json`, fora
+  do Git) e a prévia navega pelo catálogo sem internet. Login, pedido e painel continuam
+  precisando de internet. O site normal (`npm run build`) não usa essa cópia.

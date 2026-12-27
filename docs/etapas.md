@@ -2,7 +2,7 @@
 
 | # | Etapa | Situação |
 |---|---|---|
-| 1 | Banco de dados e segurança | Pronta e aplicada no Supabase (projeto `insanity-store`, São Paulo) |
+| 1 | Banco de dados e segurança | Aprovada; aplicada no Supabase (projeto `insanity-store`, São Paulo) ([detalhes](etapa-1-banco.md)) |
 | 2 | Camada de dados no front | Aprovada ([detalhes](etapa-2-front.md)) |
 | 3 | Autenticação (clientes, Minha conta, painel com MFA) | Aprovada ([detalhes](etapa-3-contas.md)) |
 | 4 | Checkout e pedido | Aprovada ([detalhes](etapa-4-pedidos.md)) |

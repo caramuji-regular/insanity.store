@@ -30,7 +30,7 @@ VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
 npm install
 npm run dev            # desenvolvimento
 npm run build          # gera dist/ (hospedagem estática: Vercel, Netlify, etc.)
-npm run build:single   # gera dist-single/index.html (arquivo único; precisa de internet para os dados)
+npm run build:single   # gera dist-single/index.html (prévia em arquivo único; o catálogo abre sem internet)
 ```
 
 Área do cliente: `/entrar` e `/conta`. Painel administrativo: `/admin` (login com e-mail,
