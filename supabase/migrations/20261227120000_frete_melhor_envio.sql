@@ -72,13 +72,47 @@ alter table public.orders
   add column shipping_delivery_min integer check (shipping_delivery_min >= 0),
   add column shipping_delivery_max integer check (shipping_delivery_max >= 0),
   add column shipping_quote        jsonb,
-  add column invoice_key           text check (invoice_key is null or invoice_key ~ '^[0-9]{44}$');
+  add column invoice_key           text check (invoice_key is null or invoice_key ~ '^[0-9]{44}$'),
+  -- CPF de quem recebe: a etiqueta do Melhor Envio exige o documento do destinatário.
+  add column ship_document         text check (ship_document is null or ship_document ~ '^[0-9]{11}$');
 
 comment on column public.orders.shipping_quote is
   'Cotação escolhida pelo cliente (Melhor Envio): serviço, transportadora, preço, prazo e pacotes.';
+comment on column public.orders.ship_document is 'CPF do destinatário (só números), exigido na etiqueta de envio.';
 comment on column public.orders.invoice_key is 'Chave da NF-e (44 dígitos), exigida na etiqueta de envio comercial.';
 
 grant update (invoice_key) on public.orders to authenticated;
+
+-- CPF válido (dígitos verificadores).
+create function private.valid_cpf(p text)
+returns boolean
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  d int[];
+  s int;
+  r int;
+begin
+  if p is null or p !~ '^[0-9]{11}$' or p ~ '^(.)\1{10}$' then
+    return false;
+  end if;
+  d := regexp_split_to_array(p, '')::int[];
+  s := 0;
+  for i in 1..9 loop s := s + d[i] * (11 - i); end loop;
+  r := (s * 10) % 11;
+  if r = 10 then r := 0; end if;
+  if r <> d[10] then return false; end if;
+  s := 0;
+  for i in 1..10 loop s := s + d[i] * (12 - i); end loop;
+  r := (s * 10) % 11;
+  if r = 10 then r := 0; end if;
+  return r = d[11];
+end;
+$$;
+
+revoke all on function private.valid_cpf(text) from public, anon, authenticated;
 
 -- ── Cotações salvas (só o servidor lê e grava) ────────────────────────
 
@@ -354,6 +388,13 @@ begin
       perform private.order_error('shipping_unavailable');
     end if;
     v_ship_price := (v_opt ->> 'price')::numeric(10, 2);
+    -- A etiqueta exige bairro e CPF de quem recebe.
+    if char_length(btrim(coalesce(v_addr ->> 'district', ''))) < 2 then
+      perform private.order_error('invalid_payload', '{"field":"address.district"}');
+    end if;
+    if not private.valid_cpf(regexp_replace(coalesce(v_addr ->> 'document', ''), '\D', '', 'g')) then
+      perform private.order_error('invalid_payload', '{"field":"address.document"}');
+    end if;
     v_ship_name := left(btrim(coalesce(v_opt ->> 'company', '') || ' ' || coalesce(v_opt ->> 'name', '')), 120);
   end if;
 
@@ -374,7 +415,7 @@ begin
       ship_cep, ship_street, ship_number, ship_complement, ship_district, ship_city, ship_uf,
       subtotal, shipping_price, total, birth_date, age_confirmed_at,
       privacy_policy_version, privacy_accepted_at, idempotency_key, expires_at,
-      shipping_service_id, shipping_company, shipping_delivery_min, shipping_delivery_max, shipping_quote)
+      shipping_service_id, shipping_company, shipping_delivery_min, shipping_delivery_max, shipping_quote, ship_document)
     values (
       p_customer_id, v_payment, v_name, v_email, v_phone,
       v_ship.id, v_ship_name, v_ship.is_pickup,
@@ -397,7 +438,8 @@ begin
       (v_opt ->> 'delivery_min')::integer,
       (v_opt ->> 'delivery_max')::integer,
       case when v_opt is not null then v_opt || jsonb_build_object(
-        'quote_id', v_quote.id, 'cep_from', v_quote.cep_from, 'quoted_at', v_quote.created_at) end)
+        'quote_id', v_quote.id, 'cep_from', v_quote.cep_from, 'quoted_at', v_quote.created_at) end,
+      case when v_quote_id is not null then regexp_replace(v_addr ->> 'document', '\D', '', 'g') end)
     returning * into v_order;
   exception when unique_violation then
     -- Dois envios simultâneos com a mesma chave: o outro já gravou.
@@ -718,7 +760,7 @@ begin
       'contact_name', v_order.contact_name, 'contact_email', v_order.contact_email, 'contact_phone', v_order.contact_phone,
       'ship_cep', v_order.ship_cep, 'ship_street', v_order.ship_street, 'ship_number', v_order.ship_number,
       'ship_complement', v_order.ship_complement, 'ship_district', v_order.ship_district,
-      'ship_city', v_order.ship_city, 'ship_uf', v_order.ship_uf,
+      'ship_city', v_order.ship_city, 'ship_uf', v_order.ship_uf, 'ship_document', v_order.ship_document,
       'invoice_key', v_order.invoice_key, 'quote', v_order.shipping_quote,
       'items', (select coalesce(jsonb_agg(jsonb_build_object('name', i.product_name, 'quantity', i.quantity,
                   'unit_price', i.unit_price) order by i.product_name), '[]'::jsonb)

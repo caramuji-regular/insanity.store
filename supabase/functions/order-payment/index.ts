@@ -12,6 +12,7 @@
 // nome na fatura do cartão, até 13 letras). SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY já existem.
 import { createClient } from '@supabase/supabase-js';
 import { isTestAccount, mp, MpError, mpToken, paymentFields } from '../_shared/mercadopago.ts';
+import { me, normalizeQuote, type QuoteProduct, quoteProducts } from '../_shared/melhorenvio.ts';
 
 const allowed = (Deno.env.get('ALLOWED_ORIGINS') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 
@@ -41,6 +42,8 @@ type Order = {
   id: string; code: string; access_token: string; status: string; payment_method: 'pix' | 'cartao' | 'boleto';
   contact_name: string; contact_email: string; shipping_price: string; total: string; expires_at: string | null;
   mp_preference_id: string | null; mp_init_point: string | null;
+  ship_cep: string | null; shipping_service_id: number | null;
+  shipping_quote: { price: string; quoted_at?: string } | null;
   order_items: { product_id: string | null; product_name: string; unit_price: string; quantity: number }[];
 };
 
@@ -61,10 +64,49 @@ function siteUrl(req: Request): string | null {
   return origin;
 }
 
+/**
+ * Frete do Melhor Envio: cota de novo antes de abrir o pagamento. Ficou mais caro (ou o
+ * serviço sumiu): o pedido é cancelado (estoque volta) e o cliente refaz com o frete atual.
+ * Mais barato ou igual: segue com o valor do pedido. Se a cotação não puder ser feita agora,
+ * só segue se a cotação do pedido tiver menos de 30 minutos.
+ */
+async function recheckShipping(o: Order): Promise<null | { error: string; old?: string; new?: string }> {
+  if (!o.shipping_quote || !o.shipping_service_id || !o.ship_cep) return null;
+  const old = Number(o.shipping_quote.price);
+  const fresh = Date.now() - new Date(o.shipping_quote.quoted_at ?? 0).getTime() < 30 * 60 * 1000;
+  let current: number | null;
+  try {
+    const ids = o.order_items.map((i) => i.product_id).filter(Boolean) as string[];
+    const { data: prods, error: pe } = await admin.from('products').select('id, slug').in('id', ids);
+    if (pe || !prods || prods.length !== ids.length || ids.length !== o.order_items.length) throw new Error('itens');
+    const slug = new Map(prods.map((p) => [p.id, p.slug]));
+    const items = o.order_items.map((i) => ({ product: slug.get(i.product_id!), quantity: i.quantity }));
+    const { data: info, error } = await admin.rpc('shipping_quote_items', { p_items: items });
+    if (error || !info.cep_from || info.unavailable?.length || info.missing_dimensions?.length) throw new Error('cotação');
+    const raw = await me<unknown>(admin, '/api/v2/me/shipment/calculate', {
+      from: { postal_code: info.cep_from }, to: { postal_code: o.ship_cep },
+      products: quoteProducts(info.products as QuoteProduct[]), options: { receipt: false, own_hand: false },
+    });
+    const opt = normalizeQuote(raw).find((x) => x.service_id === o.shipping_service_id);
+    current = opt ? Number(opt.price) : null;
+  } catch (e) {
+    console.warn('order-payment: nova cotação falhou', o.code, e instanceof Error ? e.message.slice(0, 120) : 'erro');
+    return fresh ? null : { error: 'shipping_check_unavailable' };
+  }
+  if (current !== null && current <= old + 0.004) return null;
+  await admin.from('orders').update({ status: 'cancelado' }).eq('id', o.id).eq('status', 'aguardando');
+  console.info('order-payment: frete mudou, pedido cancelado', o.code);
+  return current === null
+    ? { error: 'shipping_unavailable' }
+    : { error: 'shipping_changed', old: old.toFixed(2), new: current.toFixed(2) };
+}
+
 async function checkout(req: Request, o: Order): Promise<Response> {
   if (o.status !== 'aguardando') return reply(req, 409, { error: 'order_not_payable', status: o.status });
   if (o.expires_at && new Date(o.expires_at) <= new Date()) return reply(req, 409, { error: 'order_expired' });
   if (o.mp_init_point) return reply(req, 200, { url: o.mp_init_point });
+  const ship = await recheckShipping(o);
+  if (ship) return reply(req, ship.error === 'shipping_check_unavailable' ? 503 : 409, ship);
 
   const site = siteUrl(req);
   if (!site) return reply(req, 503, { error: 'payment_not_configured' });
@@ -151,7 +193,7 @@ Deno.serve(async (req) => {
 
   const { data: order, error } = await admin.from('orders')
     .select('id, code, access_token, status, payment_method, contact_name, contact_email, shipping_price, total, ' +
-      'expires_at, mp_preference_id, mp_init_point, order_items (product_id, product_name, unit_price, quantity)')
+      'expires_at, mp_preference_id, mp_init_point, ship_cep, shipping_service_id, shipping_quote, order_items (product_id, product_name, unit_price, quantity)')
     .eq('code', code!).eq('access_token', token!).maybeSingle();
   if (error) {
     console.error('order-payment: leitura do pedido falhou', error.code);

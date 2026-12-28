@@ -427,3 +427,22 @@ verify_jwt = false
 
 [functions.mp-webhook]
 verify_jwt = false
+
+# Etapa 6 · Frete (Melhor Envio). Todas conferem o acesso por conta própria:
+# shipping-quote é pública (cotação no carrinho); me-oauth e shipping-label exigem o dono
+# com verificação em duas etapas (checado na função); me-oauth-callback confere o "state"
+# de uso único; me-webhook confere a assinatura X-ME-Signature.
+[functions.shipping-quote]
+verify_jwt = false
+
+[functions.me-oauth]
+verify_jwt = false
+
+[functions.me-oauth-callback]
+verify_jwt = false
+
+[functions.shipping-label]
+verify_jwt = false
+
+[functions.me-webhook]
+verify_jwt = false

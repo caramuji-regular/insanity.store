@@ -39,6 +39,8 @@ function reply(req: Request, status: number, body: unknown): Response {
 const STATUS: Record<string, number> = {
   invalid_payload: 400,
   shipping_unavailable: 409,
+  shipping_quote_expired: 409,
+  shipping_quote_mismatch: 409,
   product_unavailable: 409,
   out_of_stock: 409,
   age_required: 422,
