@@ -82,12 +82,13 @@ create function pg_temp.cotacao(cep text default '01001000', minutos int default
     '[{"service_id":1,"name":"PAC","company":"Correios","price":"23.45","delivery_min":5,"delivery_max":7,"packages":[{"weight":"0.10","dimensions":{"height":7,"width":8,"length":15}}]},
       {"service_id":2,"name":"SEDEX","company":"Correios","price":"41.10","delivery_min":2,"delivery_max":3,"packages":[]}]'::jsonb)
 $$;
-create function pg_temp.pedido(k text, quote uuid, service int, cep text default '01001000', qty int default 2) returns jsonb language sql as $$
+create function pg_temp.pedido(k text, quote uuid, service int, cep text default '01001000', qty int default 2, doc text default '123.456.789-09') returns jsonb language sql as $$
   select public.create_order(null, jsonb_build_object(
     'idempotency_key', k,
     'customer', jsonb_build_object('name', 'Cliente Frete', 'email', k || '@exemplo.com', 'phone', '51999990000'),
     'shipping_quote_id', quote, 'shipping_service_id', service, 'payment_method', 'cartao',
-    'address', jsonb_build_object('cep', cep, 'street', 'Praça da Sé', 'number', '1', 'city', 'São Paulo', 'uf', 'SP'),
+    'address', jsonb_build_object('cep', cep, 'street', 'Praça da Sé', 'number', '1', 'district', 'Sé', 'city', 'São Paulo', 'uf', 'SP',
+      'document', doc),
     'items', jsonb_build_array(jsonb_build_object('product', 'pocky-morango', 'quantity', qty))))
 $$;
 create function pg_temp.reason(cmd text) returns text language plpgsql as $$
@@ -107,6 +108,12 @@ select tests.ok((select shipping_price = 41.10 and shipping_name = 'Correios SED
                    and shipping_option_id = 'melhor-envio' and shipping_quote ->> 'quote_id' = :'q'
                  from public.orders where code = :'r'::jsonb ->> 'code'),
   'pedido guarda a cotação escolhida (serviço, transportadora, preço, prazo)');
+select tests.ok((select ship_document = '12345678909' from public.orders where code = :'r'::jsonb ->> 'code'),
+  'CPF de quem recebe guardado só com números (para a etiqueta)');
+select tests.ok(pg_temp.reason(format($$select pg_temp.pedido('frete-cpf-01', %L, 1, '01001000', 2, '111.111.111-11')$$, :'q')) = 'invalid_payload',
+  'CPF inválido é recusado');
+select tests.ok(pg_temp.reason(format($$select pg_temp.pedido('frete-cpf-02', %L, 1, '01001000', 2, '')$$, :'q')) = 'invalid_payload',
+  'entrega pelo Melhor Envio sem CPF é recusada');
 select tests.ok(pg_temp.reason(format($$select pg_temp.pedido('frete-cep-01', %L, 1, '20040002')$$, :'q')) = 'shipping_quote_mismatch',
   'cotação de outro CEP é recusada');
 select tests.ok(pg_temp.reason(format($$select pg_temp.pedido('frete-itens-01', %L, 1, '01001000', 3)$$, :'q')) = 'shipping_quote_mismatch',
