@@ -11,6 +11,10 @@ const REASONS = {
   out_of_stock: 'Algum produto não tem estoque suficiente. Atualizamos seu carrinho: confira e tente de novo.',
   product_unavailable: 'Algum produto saiu de venda. Atualizamos seu carrinho: confira e tente de novo.',
   shipping_unavailable: 'Essa forma de entrega não está mais disponível. Escolha outra.',
+  shipping_quote_expired: 'O valor do frete precisa ser calculado de novo (a cotação vale 30 minutos). Calcule e escolha a entrega outra vez.',
+  shipping_quote_mismatch: 'O CEP ou os produtos mudaram depois do cálculo do frete. Calcule e escolha a entrega outra vez.',
+  shipping_changed: 'O valor do frete mudou desde o cálculo. Cancelamos este pedido sem cobrança e devolvemos os produtos ao carrinho: calcule o frete e faça o pedido de novo.',
+  shipping_check_unavailable: 'Não conseguimos conferir o frete agora. Tente pagar de novo em instantes; seu pedido continua reservado.',
   age_required: 'Para bebidas alcoólicas, informe a data de nascimento (somente maiores de 18 anos).',
   too_many_open_orders: 'Há vários pedidos aguardando pagamento com este e-mail. Pague ou aguarde a expiração antes de fazer outro.',
   session_expired: 'Sua sessão expirou. Entre de novo na sua conta e finalize a compra.',
@@ -42,7 +46,7 @@ async function callPayment(action, code, token) {
     let body = {};
     try { body = await error.context.json(); } catch { /* corpo vazio */ }
     console.error('[pagamento]', error.context.status, body.error);
-    throw new OrderError(body.error || 'payment_unavailable', body.status, error.context.status >= 500);
+    throw new OrderError(body.error || 'payment_unavailable', body, error.context.status >= 500);
   }
   console.error('[pagamento] rede:', error);
   throw new OrderError('network', null, true);
@@ -96,6 +100,13 @@ export const orders = {
       subtotal: num(data.subtotal),
       shippingPrice: num(data.shipping_price),
       total: num(data.total),
+      carrier: data.shipping_company || data.carrier,
+      deliveryMin: data.shipping_delivery_min,
+      deliveryMax: data.shipping_delivery_max,
+      trackingCode: data.tracking_code,
+      trackingUrl: data.tracking_url,
+      shippedAt: data.shipped_at,
+      deliveredAt: data.delivered_at,
       items: data.items.map((i) => ({ id: i.product_id || i.name, name: i.name, qty: i.quantity, unit: num(i.unit_price), total: num(i.line_total) })),
       history: data.history,
     };

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { Clock, PackageCheck, Info, CheckCircle2, RefreshCw, ShieldAlert } from 'lucide-react';
+import { Clock, PackageCheck, Info, CheckCircle2, RefreshCw, ShieldAlert, Truck } from 'lucide-react';
 import { useQuery } from '../hooks/useQuery';
 import { orders } from '../services/orders';
 import { ErrorState } from '../components/LoadState';
+import { deliveryText } from '../services/shipping';
 import { PAYMENT_METHODS } from '../services/paymentService';
 import { brl, statusOf } from '../utils/format';
 
@@ -107,7 +108,17 @@ export default function OrderPage() {
           <p className="muted small">
             Pagamento: {PAYMENT_METHODS.find((p) => p.id === o.payment)?.name || o.payment}
             {!o.pickup && o.city ? ` · Entrega em ${o.city}/${o.uf}` : ''}
+            {!o.pickup && (o.deliveryMin != null || o.deliveryMax != null) ? ` · Prazo da transportadora: ${deliveryText(o.deliveryMin, o.deliveryMax)} após a postagem` : ''}
           </p>
+          {o.trackingCode && (
+            <div className="notice info small tracking-box">
+              <Truck size={16} />
+              <span>
+                {o.carrier ? `${o.carrier} · ` : ''}Rastreio: <b>{o.trackingCode}</b>
+                {o.trackingUrl && /^https:\/\//.test(o.trackingUrl) && <> · <a href={o.trackingUrl} target="_blank" rel="noopener noreferrer">Acompanhar entrega</a></>}
+              </span>
+            </div>
+          )}
         </div>
         <div className="card">
           <h3 className="order-h"><PackageCheck size={18} /> Histórico</h3>

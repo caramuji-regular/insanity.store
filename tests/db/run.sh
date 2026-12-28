@@ -32,6 +32,8 @@ for f in "$ROOT"/supabase/migrations/*.sql; do
 done
 echo "→ seed"
 "${PSQL[@]}" -f "$ROOT/supabase/seed.sql"
+"${PSQL[@]}" -f "$ROOT/supabase/scripts/demo-dimensions.sql"
+"${PSQL[@]}" -tA -c "select 'produtos demo com medidas de teste: ' || count(*) from public.products where is_demo and weight_grams is not null"
 "${PSQL[@]}" -f "$ROOT/tests/db/helpers.sql"
 echo "→ testes"
 for f in "$ROOT"/tests/db/*.test.sql; do

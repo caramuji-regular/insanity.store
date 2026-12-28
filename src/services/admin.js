@@ -359,13 +359,15 @@ export const orders = {
       'carregar o pedido'
     );
     if (!o) return null;
-    const [{ data: history }, { data: pays }] = await Promise.all([
+    const [{ data: history }, { data: pays }, { data: shipment }] = await Promise.all([
       run(s.from('order_status_history').select('id, from_status, to_status, source, changed_by, note, created_at')
         .eq('order_id', o.id).order('created_at'), 'carregar o histórico do pedido'),
       run(s.from('payments').select('provider_payment_id, status, status_detail, payment_type, amount, currency, approved_at, created_at, updated_at')
         .eq('order_id', o.id).order('created_at'), 'carregar os pagamentos'),
+      run(s.from('shipments').select('me_order_id, protocol, step, status, tracking, tracking_url, price, paid_at, generated_at, posted_at, delivered_at, canceled_at, last_error, updated_at')
+        .eq('order_id', o.id).maybeSingle(), 'carregar a etiqueta'),
     ]);
-    return { ...o, history, payments: pays };
+    return { ...o, history, payments: pays, shipment };
   },
 
   async setStatus(order, status, { note, tracking, carrier, receivedBy } = {}) {
@@ -377,7 +379,7 @@ export const orders = {
 
   /** Campos de acompanhamento: rastreio, transportadora, quem recebeu, observações. */
   async update(order, fields) {
-    const allowed = ['tracking_code', 'carrier', 'received_by', 'delivery_note', 'admin_note', 'payment_issue', 'delivery_proof_path'];
+    const allowed = ['tracking_code', 'carrier', 'received_by', 'delivery_note', 'admin_note', 'payment_issue', 'delivery_proof_path', 'invoice_key'];
     const row = Object.fromEntries(Object.entries(fields).filter(([k]) => allowed.includes(k))
       .map(([k, v]) => [k, typeof v === 'string' ? (v.trim() || null) : v]));
     await run(db().from('orders').update(row).eq('id', order.id), 'salvar o pedido');
@@ -441,5 +443,76 @@ export const audit = {
     if (before) query = query.lt('at', before);
     const { data } = await run(query, 'carregar o registro de alterações');
     return data;
+  },
+};
+
+// ── Frete: Melhor Envio (dono) ───────────────────────────────────────
+
+const SHIP_CONFIG_FIELDS = [
+  'origin_cep', 'sender_name', 'sender_phone', 'sender_email', 'sender_document', 'sender_company_document',
+  'sender_state_register', 'sender_street', 'sender_number', 'sender_complement', 'sender_district', 'sender_city',
+  'sender_uf', 'non_commercial', 'receipt', 'own_hand',
+];
+const DIGITS_ONLY = ['origin_cep', 'sender_phone', 'sender_document', 'sender_company_document'];
+
+const LABEL_REASONS = {
+  payment_not_confirmed: 'A etiqueta só sai depois do pagamento aprovado, com o valor certo e sem pendência.',
+  sender_incomplete: 'Preencha os dados do remetente em Configurações → Frete (CEP, nome, telefone, documento e endereço).',
+  invoice_required: 'Informe a chave da NF-e (44 dígitos) neste pedido, ou ligue a declaração de conteúdo em Configurações → Frete (só se o contador confirmar).',
+  label_in_progress: 'Já tem uma compra de etiqueta em andamento para este pedido. Espere um pouco e atualize.',
+  label_not_applicable: 'Este pedido não é entrega pelo Melhor Envio.',
+  label_conflict: 'Este pedido já tem outra etiqueta no Melhor Envio.',
+  label_not_found: 'Este pedido ainda não tem etiqueta.',
+  label_not_generated: 'A etiqueta ainda não foi gerada.',
+  label_multi_volume: 'A cotação deu mais de um volume e esta transportadora aceita só um por etiqueta. Gere as etiquetas direto no site do Melhor Envio.',
+  label_quote_without_packages: 'A cotação deste pedido não tem as medidas do pacote. Gere a etiqueta direto no site do Melhor Envio.',
+  recipient_document_missing: 'Este pedido não tem o CPF de quem recebe.',
+  melhor_envio_not_connected: 'O Melhor Envio não está conectado (ou a conexão venceu). Conecte de novo em Configurações → Frete.',
+  melhor_envio_not_configured: 'O Melhor Envio ainda não foi configurado no servidor (faltam as chaves do aplicativo).',
+  forbidden: 'Só o dono, com a verificação em duas etapas, mexe em etiquetas.',
+};
+
+async function invokeAdmin(fn, body, what) {
+  const { data, error } = await db().functions.invoke(fn, { body });
+  if (!error) return data;
+  let b = {};
+  try { b = await error.context?.json(); } catch { /* corpo vazio */ }
+  const reason = b?.error;
+  if (LABEL_REASONS[reason]) throw new AdminError(LABEL_REASONS[reason], error);
+  if (reason === 'melhor_envio_error') {
+    throw new AdminError(`O Melhor Envio recusou: ${b.message || 'erro sem detalhe'}. Confira os dados e tente de novo.`, error);
+  }
+  throw new AdminError(`Não foi possível ${what}. Verifique a conexão e tente de novo.`, error);
+}
+
+export const shippingAdmin = {
+  async getConfig() {
+    const { data } = await run(db().from('shipping_config').select(SHIP_CONFIG_FIELDS.join(', ')).maybeSingle(), 'carregar a configuração de frete');
+    return data || Object.fromEntries(SHIP_CONFIG_FIELDS.map((k) => [k, '']));
+  },
+  async saveConfig(c) {
+    const row = {};
+    for (const k of SHIP_CONFIG_FIELDS) {
+      let v = c[k];
+      if (typeof v === 'string') v = DIGITS_ONLY.includes(k) ? v.replace(/\D/g, '') : v.trim();
+      if (k === 'sender_uf' && typeof v === 'string') v = v.toUpperCase();
+      row[k] = typeof v === 'boolean' ? v : (v ?? '');
+    }
+    await run(db().from('shipping_config').update(row).eq('id', true), 'salvar a configuração de frete');
+  },
+  async status() {
+    const { data } = await run(db().rpc('me_connection_status'), 'ver a conexão com o Melhor Envio');
+    return data;
+  },
+  /** Endereço de autorização do Melhor Envio (o dono entra na conta dele e autoriza). */
+  async connectUrl() {
+    return (await invokeAdmin('me-oauth', {}, 'iniciar a conexão')).url;
+  },
+  async disconnect() {
+    await run(db().rpc('me_disconnect'), 'desconectar o Melhor Envio');
+  },
+  /** buy | print | track | cancel */
+  async label(action, orderId) {
+    return invokeAdmin('shipping-label', { action, order_id: orderId }, 'falar com o Melhor Envio');
   },
 };

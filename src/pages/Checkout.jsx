@@ -10,7 +10,9 @@ import { account } from '../services/account';
 import { useQuery } from '../hooks/useQuery';
 import ProductImage from '../components/ProductImage';
 import { ErrorState } from '../components/LoadState';
-import { brl, UFS, maskPhone, maskCep, ageFrom } from '../utils/format';
+import ShippingQuote from '../components/ShippingQuote';
+import { shipping, deliveryText } from '../services/shipping';
+import { brl, UFS, maskPhone, maskCep, maskCpf, validCpf, ageFrom } from '../utils/format';
 
 // Entrega vem antes do endereço: quem retira na loja pula o endereço.
 const STEPS = ['Identificação', 'Entrega', 'Endereço', 'Pagamento', 'Revisão', 'Confirmação'];
@@ -38,13 +40,15 @@ export default function Checkout() {
   const [done, setDone] = useState(null);
   const [data, setData] = useState({
     name: customer?.name || '', email: customer?.email || '', phone: customer?.phone || '', birth: customer?.birthDate || '',
-    cep: '', street: '', number: '', complement: '', district: '', city: '', uf: 'RS',
+    cep: '', street: '', number: '', complement: '', district: '', city: '', uf: 'RS', document: '',
     shipping: '', payment: '', privacy: false,
   });
   const [sending, setSending] = useState(false);
   const [orderErr, setOrderErr] = useState('');
   const [payErr, setPayErr] = useState('');
   const [paying, setPaying] = useState(false);
+  // Frete do Melhor Envio escolhido: cotação salva no servidor + opção (preço e prazo da API).
+  const [me, setMe] = useState(null);
   // Chave do pedido: a mesma em novas tentativas após falha de rede (o servidor não duplica).
   const keyRef = useRef(newKey());
   const uid = auth.user?.id;
@@ -72,9 +76,29 @@ export default function Checkout() {
   }, [customer?.name, customer?.email, customer?.phone, customer?.birthDate]); // eslint-disable-line react-hooks/exhaustive-deps
   // Preço e estoque conferidos no banco ao entrar no checkout.
   useEffect(() => { cart.revalidate(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const set = (k) => (e) => setData((d) => ({ ...d, [k]: e.target.type === 'checkbox' ? e.target.checked : k === 'phone' ? maskPhone(e.target.value) : k === 'cep' ? maskCep(e.target.value) : e.target.value }));
+  const set = (k) => (e) => setData((d) => ({ ...d, [k]: e.target.type === 'checkbox' ? e.target.checked : k === 'phone' ? maskPhone(e.target.value) : k === 'cep' ? maskCep(e.target.value) : k === 'document' ? maskCpf(e.target.value) : e.target.value }));
 
-  const ship = store.settings.shippingOptions.find((s) => s.id === data.shipping);
+  // Endereço pelo CEP (ViaCEP): completa só os campos vazios, se o CEP ainda for o mesmo.
+  const autofill = async (cep) => {
+    const c = cep.replace(/\D/g, '');
+    const a = await shipping.address(c);
+    if (!a) return;
+    setData((d) => (d.cep.replace(/\D/g, '') !== c ? d : {
+      ...d, street: d.street || a.street, district: d.district || a.district, city: d.city || a.city,
+      uf: UFS.includes(a.uf) ? a.uf : d.uf,
+    }));
+  };
+  const chooseMe = (option, quote) => {
+    const cep = maskCep(quote.cep);
+    const changed = data.cep.replace(/\D/g, '') !== quote.cep;
+    setMe({ quoteId: quote.quoteId, option });
+    setData((d) => ({ ...d, shipping: `me:${option.serviceId}`, cep, ...(changed ? { street: '', district: '', city: '' } : {}) }));
+    if (changed || !data.street) autofill(quote.cep);
+  };
+
+  const ship = data.shipping.startsWith('me:') && me
+    ? { id: data.shipping, name: `${me.option.company} ${me.option.name}`.trim(), days: deliveryText(me.option.min, me.option.max), price: me.option.price, pickup: false, me: true }
+    : store.settings.shippingOptions.find((s) => s.id === data.shipping);
   const pickup = !!ship?.pickup;
   const total = cart.subtotal + (ship?.price || 0);
   const policyVersion = store.settings.privacyPolicyVersion;
@@ -90,12 +114,17 @@ export default function Checkout() {
         else if (ageFrom(data.birth) < 18) e.birth = 'Venda de bebidas alcoólicas apenas para maiores de 18 anos';
       }
     }
-    if (s === 1 && !data.shipping) e.shipping = 'Escolha uma forma de entrega';
+    if (s === 1 && !ship) e.shipping = 'Escolha uma forma de entrega';
+    if (s === 1 && ship?.me && !shipping.saved(cart.lines, data.cep)) e.shipping = 'O cálculo do frete venceu. Calcule de novo e escolha a entrega.';
     if (s === 2 && !pickup) {
       if (data.cep.replace(/\D/g, '').length !== 8) e.cep = 'CEP com 8 dígitos';
       if (!data.street.trim()) e.street = 'Obrigatório';
       if (!data.number.trim()) e.number = 'Obrigatório';
       if (!data.city.trim()) e.city = 'Obrigatório';
+      if (ship?.me) {
+        if (data.district.trim().length < 2) e.district = 'Obrigatório';
+        if (!validCpf(data.document)) e.document = 'CPF inválido';
+      }
     }
     if (s === 3 && !data.payment) e.payment = 'Escolha a forma de pagamento';
     if (s === 4 && policyVersion && !data.privacy) e.privacy = 'É preciso aceitar a política de privacidade';
@@ -115,10 +144,12 @@ export default function Checkout() {
       const order = await orders.create({
         idempotency_key: keyRef.current,
         customer: { name: data.name, email: data.email, phone: data.phone, birth_date: cart.hasAdult ? data.birth : null },
-        shipping_option_id: data.shipping,
+        ...(ship?.me
+          ? { shipping_quote_id: me.quoteId, shipping_service_id: me.option.serviceId }
+          : { shipping_option_id: data.shipping }),
         address: pickup ? null : {
           cep: data.cep, street: data.street, number: data.number, complement: data.complement,
-          district: data.district, city: data.city, uf: data.uf,
+          district: data.district, city: data.city, uf: data.uf, ...(ship?.me ? { document: data.document } : {}),
         },
         payment_method: data.payment,
         privacy_accepted: !!data.privacy,
@@ -135,7 +166,10 @@ export default function Checkout() {
       if (!e.retryable) keyRef.current = newKey();
       setOrderErr(e.message);
       if (['out_of_stock', 'product_unavailable'].includes(e.reason)) cart.revalidate();
-      if (e.reason === 'shipping_unavailable') go(1);
+      if (['shipping_unavailable', 'shipping_quote_expired', 'shipping_quote_mismatch'].includes(e.reason)) {
+        if (ship?.me) { shipping.forget(); setMe(null); setData((d) => ({ ...d, shipping: '' })); }
+        go(1);
+      }
     } finally {
       setSending(false);
     }
@@ -148,8 +182,22 @@ export default function Checkout() {
     try {
       window.location.assign(await orders.paymentUrl(order.code, order.access_token));
     } catch (e) {
-      setPayErr(e.message);
       setPaying(false);
+      if (['shipping_changed', 'shipping_unavailable'].includes(e.reason)) {
+        // Frete mais caro na hora de pagar: o servidor cancelou o pedido (sem cobrança).
+        // Os produtos voltam ao carrinho e o cliente escolhe a entrega de novo.
+        const d = e.details || {};
+        const extra = d.old && d.new ? ` (era ${brl(Number(d.old))}, agora ${brl(Number(d.new))})` : '';
+        (done?.lines || []).forEach((l) => cart.add(l.product, l.qty));
+        shipping.forget(); setMe(null);
+        setData((x) => ({ ...x, shipping: '' }));
+        setDone(null);
+        lastOrder.clear();
+        setOrderErr(e.message.replace('mudou desde o cálculo', `mudou desde o cálculo${extra}`));
+        go(1);
+        return;
+      }
+      setPayErr(e.message);
     }
   };
 
@@ -249,14 +297,24 @@ export default function Checkout() {
                     </div>
                   )}
                   <div className="form grid6">
-                    <Field label="CEP" error={errors.cep} className="s2"><input id="co-cep" inputMode="numeric" value={data.cep} onChange={set('cep')} placeholder="00000-000" autoComplete="postal-code" /></Field>
+                    <Field label="CEP" error={errors.cep} className="s2">
+                      <input id="co-cep" inputMode="numeric" value={data.cep} onChange={set('cep')} placeholder="00000-000" autoComplete="postal-code"
+                        readOnly={!!ship?.me} onBlur={() => !ship?.me && autofill(data.cep)} />
+                      {ship?.me && <button type="button" className="link small" onClick={() => go(1)}>Trocar CEP (recalcula o frete)</button>}
+                    </Field>
                     <Field label="Rua / avenida" error={errors.street} className="s4"><input id="co-street" value={data.street} onChange={set('street')} autoComplete="address-line1" /></Field>
                     <Field label="Número" error={errors.number} className="s2"><input id="co-number" value={data.number} onChange={set('number')} /></Field>
                     <Field label="Complemento" className="s4"><input id="co-comp" value={data.complement} onChange={set('complement')} placeholder="Opcional" /></Field>
                     <Field label="Bairro" error={errors.district} className="s2"><input id="co-district" value={data.district} onChange={set('district')} /></Field>
                     <Field label="Cidade" error={errors.city} className="s3"><input id="co-city" value={data.city} onChange={set('city')} autoComplete="address-level2" /></Field>
                     <Field label="UF" className="s1"><select id="co-uf" value={data.uf} onChange={set('uf')}>{UFS.map((u) => <option key={u}>{u}</option>)}</select></Field>
+                    {ship?.me && (
+                      <Field label="CPF de quem recebe" error={errors.document} className="s3">
+                        <input id="co-cpf" inputMode="numeric" value={data.document} onChange={set('document')} placeholder="000.000.000-00" />
+                      </Field>
+                    )}
                   </div>
+                  {ship?.me && <p className="small muted">O CPF vai na etiqueta da transportadora (exigência dos Correios e transportadoras).</p>}
                 </>
               )}
 
@@ -273,8 +331,10 @@ export default function Checkout() {
                       </label>
                     ))}
                   </div>
+                  <h3 className="ship-title">Entrega no endereço</h3>
+                  <ShippingQuote lines={cart.lines} cep={data.cep} selected={ship?.me ? me.option.serviceId : null} onSelect={chooseMe} name="co-ship" />
                   {errors.shipping && <em className="err">{errors.shipping}</em>}
-                  <p className="small muted">Valores e prazos de entrega ainda demonstrativos. O frete por CEP (Correios ou Melhor Envio) entra na próxima fase.</p>
+                  {orderErr && <div className="notice warn small" role="alert"><ShieldAlert size={16} /><span>{orderErr}</span></div>}
                 </>
               )}
 

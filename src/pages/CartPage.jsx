@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ShoppingBag, Trash2, ArrowRight, ShieldAlert } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import ProductImage from '../components/ProductImage';
+import ShippingQuote from '../components/ShippingQuote';
 import QtyStepper from '../components/QtyStepper';
 import { ErrorState } from '../components/LoadState';
 import { brl } from '../utils/format';
@@ -48,7 +49,8 @@ export default function CartPage() {
             <aside className="summary">
               <h3>Resumo da compra</h3>
               <div className="sum-row"><span>Subtotal ({cart.count} itens)</span><b>{brl(cart.subtotal)}</b></div>
-              <div className="sum-row"><span>Frete</span><span className="muted">Calculado no checkout</span></div>
+              <div className="sum-row"><span>Frete</span><span className="muted">Escolha no checkout</span></div>
+              <ShippingQuote lines={cart.lines} name="cart-ship" />
               <div className="sum-row big"><span>Total</span><strong>{brl(cart.subtotal)}</strong></div>
               {cart.hasAdult && <div className="notice warn small"><ShieldAlert size={16} /> Seu carrinho tem bebida alcoólica: a idade será confirmada no checkout.</div>}
               <button className="btn primary block lg" onClick={() => nav('/checkout')}>Finalizar compra <ArrowRight size={18} /></button>

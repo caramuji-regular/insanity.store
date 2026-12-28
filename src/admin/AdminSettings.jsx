@@ -5,6 +5,7 @@ import { useToast } from '../context/ToastContext';
 import { settings as api } from '../services/admin';
 import { useAdminData, AdminLoad } from './useAdmin';
 import { OwnerOnly } from '../layouts/AdminLayout';
+import ShippingSettings from './ShippingSettings';
 
 export default function AdminSettings() {
   return <OwnerOnly><SettingsScreen /></OwnerOnly>;
@@ -69,6 +70,7 @@ function SettingsForm({ initial }) {
           <button className="btn primary" disabled={saving}><Save size={18} /> {saving ? 'Salvando…' : 'Salvar configurações'}</button>
         </section>
       </form>
+      <div className="a-grid2 top"><ShippingSettings /></div>
     </div>
   );
 }

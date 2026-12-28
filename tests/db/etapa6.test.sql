@@ -70,6 +70,7 @@ select tests.ok((:'q'::jsonb -> 'unavailable') = '["nao-existe"]'::jsonb, 'produ
 select tests.ok((:'q'::jsonb ->> 'cep_from') = '95680000', 'cotação usa o CEP de origem configurado');
 select tests.ok((:'q'::jsonb -> 'products' -> 0 ->> 'unit_price')::numeric = 16.90
   and (:'q'::jsonb -> 'products' -> 0 ->> 'weight_grams')::int = 50, 'preço e peso vêm do banco');
+update public.products set weight_grams = null where slug = 'coca-vanilla';
 select tests.ok((public.shipping_quote_items('[{"product":"coca-vanilla","quantity":1}]') -> 'missing_dimensions') ? 'coca-vanilla'
   or (public.shipping_quote_items('[{"product":"coca-vanilla","quantity":1}]') -> 'unavailable') ? 'coca-vanilla',
   'produto sem peso/medidas é apontado (não cota com dado inventado)');

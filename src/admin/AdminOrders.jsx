@@ -5,7 +5,7 @@ import { Search, X, MapPin, User, CreditCard, Truck, Package, AlertTriangle, His
 import { useToast } from '../context/ToastContext';
 import { PAYMENT_METHODS } from '../services/paymentService';
 import { ORDER_STATUS, brl, fmtDate, fmtDateTime, statusOf } from '../utils/format';
-import { orders as api, ISSUE_TEXT } from '../services/admin';
+import { orders as api, ISSUE_TEXT, shippingAdmin } from '../services/admin';
 import { useAdminData, useAutoRefresh, AdminLoad } from './useAdmin';
 import { OwnerOnly } from '../layouts/AdminLayout';
 
@@ -268,9 +268,11 @@ function OrderDetail({ o, onChanged }) {
         </>}
       </div>
       <div className="od-block two">
-        <div><h4><Truck size={16} /> Entrega</h4><span>{o.shipping_name}</span></div>
+        <div><h4><Truck size={16} /> Entrega</h4><span>{o.shipping_name}</span>
+          {o.shipping_delivery_max != null && <small className="muted">Prazo cotado: {o.shipping_delivery_min ?? o.shipping_delivery_max} a {o.shipping_delivery_max} dias úteis após a postagem</small>}</div>
         <div><h4><CreditCard size={16} /> Pagamento</h4><span>{payName(o.payment_method)}</span>{o.paid_at && <small className="muted">Pago em {fmtDateTime(o.paid_at)}</small>}</div>
       </div>
+      {!o.is_pickup && o.shipping_service_id != null && <LabelBox o={o} onChanged={onChanged} />}
       <div className="od-block">
         <h4><Package size={16} /> Produtos</h4>
         {items.map((i) => (
@@ -366,5 +368,83 @@ function Evidence({ o }) {
       <ul>{lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
     </section>,
     document.body
+  );
+}
+
+const LABEL_STEP = {
+  novo: 'Ainda não comprada', carrinho: 'No carrinho do Melhor Envio (falta pagar)', pago: 'Paga (falta gerar)',
+  gerado: 'Etiqueta gerada: imprima e poste', cancelado: 'Cancelada',
+};
+const ME_STATUS = {
+  pending: 'Pendente', released: 'Liberada', generated: 'Gerada', posted: 'Postada', delivered: 'Entregue',
+  canceled: 'Cancelada', expired: 'Vencida', undelivered: 'Não entregue', paused: 'Pausada', suspended: 'Suspensa', received: 'Recebida',
+};
+
+/** Etiqueta do Melhor Envio: só depois do pagamento confirmado (o servidor confere). */
+function LabelBox({ o, onChanged }) {
+  const toast = useToast();
+  const s = o.shipment;
+  const [key, setKey] = useState(o.invoice_key || '');
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  const paid = ['aprovado', 'preparacao', 'enviado', 'entregue'].includes(o.status) && !o.payment_issue;
+
+  const run = async (name, fn) => {
+    setBusy(name); setErr('');
+    try { await fn(); } catch (x) { setErr(x.message); } finally { setBusy(''); }
+  };
+  const saveKey = () => run('key', async () => {
+    const k = key.replace(/\D/g, '');
+    if (k && k.length !== 44) throw new Error('A chave da NF-e tem 44 dígitos.');
+    await api.update(o, { invoice_key: k || null });
+    toast('Chave da NF-e salva');
+    onChanged();
+  });
+  const buy = () => run('buy', async () => {
+    if (!window.confirm(`Comprar a etiqueta de ${o.code} com o saldo da conta do Melhor Envio?`)) return;
+    const r = await shippingAdmin.label('buy', o.id);
+    toast(r.step === 'gerado' ? 'Etiqueta gerada' : 'Etiqueta em andamento');
+    onChanged();
+  });
+  const print = () => run('print', async () => {
+    const { url } = await shippingAdmin.label('print', o.id);
+    window.open(url, '_blank', 'noopener');
+  });
+  const track = () => run('track', async () => {
+    await shippingAdmin.label('track', o.id);
+    toast('Rastreio atualizado');
+    onChanged();
+  });
+  const cancel = () => run('cancel', async () => {
+    if (!window.confirm('Cancelar esta etiqueta no Melhor Envio? O valor volta para o saldo da conta. Só dá para cancelar antes da postagem.')) return;
+    await shippingAdmin.label('cancel', o.id);
+    toast('Etiqueta cancelada');
+    onChanged();
+  });
+
+  const step = s?.step || 'novo';
+  const canBuy = paid && ['novo', 'carrinho', 'pago', 'cancelado'].includes(step);
+  return (
+    <div className="od-block label-box">
+      <h4><Printer size={16} /> Etiqueta (Melhor Envio)</h4>
+      <span>{LABEL_STEP[step]}{s?.status ? ` · ${ME_STATUS[s.status] || s.status}` : ''}{s?.price ? ` · ${brl(Number(s.price))}` : ''}</span>
+      {s?.tracking && <span>Rastreio: <b>{s.tracking}</b>{s.tracking_url && /^https:\/\//.test(s.tracking_url) && <> · <a href={s.tracking_url} target="_blank" rel="noopener noreferrer">ver</a></>}</span>}
+      {s?.protocol && <small className="muted">Protocolo {s.protocol}{s.generated_at ? ` · gerada em ${fmtDateTime(s.generated_at)}` : ''}{s.posted_at ? ` · postada em ${fmtDateTime(s.posted_at)}` : ''}</small>}
+      {s?.last_error && step !== 'gerado' && <small className="err">Última tentativa: {s.last_error}</small>}
+      {!paid && <small className="muted">A compra da etiqueta libera quando o pagamento for aprovado (sem pendência).</small>}
+      <div className="form grid2">
+        <label className="field span2"><span>Chave da NF-e (44 dígitos)</span>
+          <input id="od-nfe" inputMode="numeric" value={key} onChange={(e) => setKey(e.target.value.replace(/[^\d ]/g, ''))} maxLength={54} placeholder="Obrigatória para envio comercial" />
+        </label>
+      </div>
+      <div className="row-actions wrap">
+        <button type="button" className="btn ghost sm" onClick={saveKey} disabled={!!busy}><Save size={15} /> Salvar chave</button>
+        {canBuy && <button type="button" className="btn primary sm" onClick={buy} disabled={!!busy}>{busy === 'buy' ? 'Comprando…' : step === 'novo' || step === 'cancelado' ? 'Gerar etiqueta' : 'Continuar etiqueta'}</button>}
+        {step === 'gerado' && <button type="button" className="btn ghost sm" onClick={print} disabled={!!busy}><Printer size={15} /> Imprimir</button>}
+        {s?.me_order_id && step !== 'cancelado' && <button type="button" className="btn ghost sm" onClick={track} disabled={!!busy}>{busy === 'track' ? 'Atualizando…' : 'Atualizar rastreio'}</button>}
+        {s?.me_order_id && ['pago', 'gerado'].includes(step) && !s.posted_at && <button type="button" className="btn ghost danger sm" onClick={cancel} disabled={!!busy}>Cancelar etiqueta</button>}
+      </div>
+      {err && <p className="notice warn small" role="alert">{err}</p>}
+    </div>
   );
 }

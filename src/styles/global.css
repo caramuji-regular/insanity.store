@@ -730,3 +730,12 @@ select { appearance: none; -webkit-appearance: none; background-image: url("data
 .notice.ok { background: rgba(46, 204, 113, 0.1); border: 1px solid rgba(46, 204, 113, 0.35); color: #b8f5cf; }
 .pay-box { display: flex; flex-direction: column; gap: 14px; }
 .pay-box .btn { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Frete por CEP (Melhor Envio) */
+.ship-quote { display: flex; flex-direction: column; gap: 10px; }
+.ship-quote-form { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+.ship-quote-form .field { flex: 1; min-width: 160px; margin: 0; }
+.ship-quote .opt-icon img { width: 28px; height: 28px; object-fit: contain; border-radius: 6px; background: #fff; }
+.summary .ship-quote .option { padding: 10px 12px; gap: 10px; }
+.summary .ship-quote .opt-icon { width: 36px; height: 36px; }
+.checkout-step .ship-title { font-size: 15px; margin: 18px 0 8px; }

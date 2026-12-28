@@ -230,3 +230,6 @@
   .evidence p, .evidence li { margin: 2px 0; }
   .evidence ul { padding-left: 18px; }
 }
+.a-card.span2 { grid-column: 1 / -1; }
+.me-conn { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.label-box .row-gap { flex-wrap: wrap; }
